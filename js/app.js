@@ -141,7 +141,11 @@ const App = {
 
   /* ---------- 介面 ---------- */
   ui() {
-    $('#go').onclick = () => { this.press(); };
+    // 一指按著搖桿時，第二指不會產生 click，所以手指一碰到就下爪；click 只留給輔助工具
+    $('#go').addEventListener('pointerdown', e => { if (e.button === 0) this.press(); });
+    $('#go').onclick = e => { if (e.detail === 0) this.press(); };
+    $('#go').addEventListener('contextmenu', e => e.preventDefault());
+    addEventListener('pointerup', () => Sfx.unlock()); // iOS 要在手指放開時才能啟用聲音
     document.querySelectorAll('#views button').forEach(b => { b.onclick = () => this.view(b.dataset.v * 1.2); });
     document.querySelectorAll('[data-close]').forEach(b => { b.onclick = () => b.closest('dialog').close(); });
     $('#dlgWin').addEventListener('close', () => setTimeout(() => this.showWin(), 200));
@@ -178,7 +182,7 @@ const App = {
     $('#goTxt').textContent = ph === 'idle' ? (s.free ? '開始' : '投幣開始') : ph === 'aim' ? '下爪' : early ? '收爪' : '等待';
     go.disabled = !(ph === 'idle' || ph === 'aim' || early);
     $('#hint').textContent = ph === 'idle' ? '鍵盤也能玩：方向鍵移動，空白鍵下爪'
-      : ph === 'aim' ? (s.swing ? '左右來回推搖桿可以甩爪，看影子對準落點' : '看影子對準落點') : early ? '再按一次可提前收爪'
+      : ph === 'aim' ? (s.swing ? '來回推搖桿甩爪，甩動中也能直接下爪' : '看影子對準落點') : early ? '再按一次可提前收爪'
       : ph === 'lift' && s.liftControl ? '上升時也能推搖桿甩爪' : '';
   },
   frame() {
