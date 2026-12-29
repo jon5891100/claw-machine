@@ -50,7 +50,7 @@ const App = {
       if (!this.data.settings.infinite) { const p = this.data.products.find(x => x.id === d.id); if (p) p.stock = Math.max(0, p.stock - 1); }
       this.data.bag.unshift({ id: d.id, name: d.name, emoji: d.emoji, color: d.color }); this.data.bag.length = Math.min(200, this.data.bag.length);
       this.save(); this.hud(); Sfx.win(); if (navigator.vibrate) navigator.vibrate([60, 40, 120]);
-      this.wins.push(d); setTimeout(() => this.showWin(), 500);
+      this.wins.push(d); setTimeout(() => this.showWin(), 150);
     } else if (n === 'end') {
       if (!d.won) { this.data.miss++; this.toast(this.pityReady() ? '下一局保底' : '差一點，再試一次'); }
       if (!this.m.prizes.length) this.toast('台面沒有商品了，請管理者補貨');

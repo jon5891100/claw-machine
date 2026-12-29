@@ -99,6 +99,16 @@ class Machine {
   }
   inChute(b) { return b.x < CHUTE.x1 && b.z > CHUTE.z0 && b.y < this.baffleH * 0.5 + 0.2; }
 
+  /* 商品壓到洞口範圍（含擋板）時，回傳要往外推多少 */
+  keepOut(b) {
+    const X = CHUTE.x1 + 0.04, Z = CHUTE.z0 - 0.04, r = b.r * (b.p.shape === 'box' ? 1.08 : 1);
+    const dx = b.x - Math.min(b.x, X), dz = b.z - Math.max(b.z, Z); // 到洞口範圍最近點的向量
+    const d = Math.hypot(dx, dz);
+    if (d >= r) return null;
+    if (d > 1e-6) return [dx / d * (r - d), dz / d * (r - d)];
+    return X - b.x < b.z - Z ? [X - b.x + r, 0] : [0, Z - b.z - r]; // 中心已在範圍內，走最近的一邊
+  }
+
   /* ---------- 爪子幾何 ---------- */
   clawBasis() {
     const sx = Math.sin(this.ax), sz = Math.sin(this.az);
@@ -189,6 +199,10 @@ class Machine {
         const v = Math.hypot(b.vx, b.vz);
         if (v > 4) { b.vx *= 4 / v; b.vz *= 4 / v; }
         if (v < 0.03 && Math.abs(b.vy) < 0.05 && !b.nudge) { b.x = b.px; b.y = b.py; b.z = b.pz; b.vx = b.vy = b.vz = 0; }
+        if (b.loose && v < 0.15 && Math.abs(b.vy) < 0.2 && !b.nudge) { // 已在台面停妥（貼著擋板也算）
+          const k = this.keepOut(b);
+          if (!k || Math.hypot(k[0], k[1]) < 0.12) b.loose = false;
+        }
         if (b.nudge) b.vx += b.nudge; // 卡在擋板頂端時給一點推力
       }
       this.spin(b, dt);
@@ -210,6 +224,8 @@ class Machine {
     const W = CAB.W - b.r, D = CAB.D - b.r;
     if (b.x > W) b.x = W; else if (b.x < -W) b.x = -W;
     if (b.z > D) b.z = D; else if (b.z < -D) b.z = -D;
+    // 只有被爪子夾起過的商品能進洞；其他商品不會被擠過擋板
+    if (!b.loose) { const k = this.keepOut(b); if (k) { b.x += k[0]; b.z += k[1]; } }
     for (const o of this.boxes) {
       const cx = clamp(b.x, o.x0, o.x1), cy = clamp(b.y, o.y0, o.y1), cz = clamp(b.z, o.z0, o.z1);
       const dx = b.x - cx, dy = b.y - cy, dz = b.z - cz, d2 = dx * dx + dy * dy + dz * dz;
@@ -254,6 +270,7 @@ class Machine {
     this.pity = this.s.pity && this.h.getMiss() >= this.s.pityCount - 1;
     this.roundWins = 0; this.weak = 0;
     this.timer = this.s.playTime;
+    for (const b of this.prizes) if (b.x > CHUTE.x1 || b.z < CHUTE.z0) b.loose = false; // 上一局留在台面的不再算剛夾起
     this.openTo = 1;
     this.go('aim');
     return true;
@@ -305,7 +322,7 @@ class Machine {
     const b = this.held;
     this.openTo = 1;
     if (!b) return;
-    b.held = false; b.ghost = 0.7; this.held = null; this.cand = null;
+    b.held = false; b.loose = true; b.ghost = 0.7; this.held = null; this.cand = null;
     b.vx = this.hv.x; b.vy = Math.min(0, this.hv.y); b.vz = this.hv.z;
     b.om = [b.vz * 0.6, 0, -b.vx * 0.6];
   }
@@ -341,27 +358,31 @@ class Machine {
         break;
       }
       case 'close':
-        if (this.t > 0.75) this.go('lift');
+        if (this.t > 0.6) this.go('lift');
         break;
       case 'lift':
         if (s.liftControl) { tx = this.joy.x * sp; tz = this.joy.z * sp; }
-        this.L -= s.liftSpeed / 100 * 2.4 * dt;
+        this.L -= s.liftSpeed / 100 * 3.2 * dt;
         if (this.L <= CAB.ROPE0) { this.L = CAB.ROPE0; this.hitTop(); }
         break;
       case 'top':
-        if (this.t > 0.55) this.beginReturn();
+        if (this.t > (this.held ? 0.3 : 0.1)) this.beginReturn();
         break;
       case 'return': {
         auto = true;
         const dx = HOME.x - this.gx, dz = HOME.z - this.gz, d = Math.hypot(dx, dz);
         if (this.dropAt >= 0 && this.held && d <= this.retDist * (1 - this.dropAt)) { this.dropAt = -1; const b = this.held; this.release(); b.vx *= 0.1; b.vz *= 0.1; this.emit('inner'); }
-        if (d < 0.03) { if (this.calm() || this.t > this.retDist / sp + 2.5) { this.release(); this.go('settle'); } }
-        else { const v = Math.min(sp, d * 5); tx = dx / d * v; tz = dz / d * v; }
+        if (d < 0.06) {
+          this.arrived += dt;
+          if (!this.held || this.calm() || this.arrived > 0.6) { this.release(); this.go('settle'); }
+        } else { const v = Math.min(sp * (this.held ? 1.5 : 2.2), d * 8 + 0.2); // 空爪回程更快
+          tx = dx / d * v; tz = dz / d * v; }
         break;
       }
       case 'settle': {
-        const falling = this.prizes.some(b => this.inChute(b));
-        if ((this.t > 1.5 && !falling) || this.t > 4) {
+        // 夾中就立刻結束；沒有商品還在掉落也不必再等
+        const falling = this.prizes.some(b => b.loose && (this.inChute(b) || b.vy < -1));
+        if (this.roundWins || (this.t > 0.15 && !falling) || this.t > 2.5) {
           this.openTo = 0.25;
           const won = this.roundWins;
           this.go('idle');
@@ -391,7 +412,7 @@ class Machine {
     const g = this.s.swingGain / 100 * (auto ? 0.25 : 1), L = this.L;
     const dL = this.lastL ? (L - this.lastL) / dt : 0;
     this.lastL = L;
-    const damp = 0.15 + this.s.swingDamp / 100 * 2.6 * (auto ? 1.8 : 1);
+    const damp = 0.15 + this.s.swingDamp / 100 * 2.6 * (auto ? 1.8 : 1) + (this.phase === 'return' ? 2.5 : 0); // 回程加速停晃
     this.wx += -(this.gvx - ox) * g / L * Math.cos(this.ax);
     this.wz += -(this.gvz - oz) * g / L * Math.cos(this.az);
     this.wx += (-GRAV / L * Math.sin(this.ax) - (damp + 1.2 * dL / L) * this.wx) * dt;
@@ -412,6 +433,13 @@ class Machine {
     b.x = h.x + B.X[0] * o[0] + B.up[0] * o[1] + B.Z[0] * o[2];
     b.y = h.y + B.X[1] * o[0] + B.up[1] * o[1] + B.Z[1] * o[2];
     b.z = h.z + B.X[2] * o[0] + B.up[2] * o[1] + B.Z[2] * o[2];
+    if (b.y - b.r < this.baffleH) { // 還沒拉過擋板高度前，不能穿過擋板
+      const p = this.keepOut(b);
+      if (p) {
+        b.x += p[0]; b.z += p[1];
+        o[0] += p[0] * B.X[0] + p[1] * B.X[2]; o[1] += p[0] * B.up[0] + p[1] * B.up[2]; o[2] += p[0] * B.Z[0] + p[1] * B.Z[2];
+      }
+    }
     if (this.phase === 'close' || this.phase === 'settle') return;
     // 甩得越大離心力越大，負載超過爪力時商品逐漸滑出
     const w2 = this.wx * this.wx + this.wz * this.wz;
@@ -419,7 +447,7 @@ class Machine {
     const f = this.grip();
     if (load > f) this.slip += (load - f) * 3.2 * dt;
     if (this.slip > 1) {
-      b.held = false; b.ghost = 0.5; this.held = null; this.cand = null;
+      b.held = false; b.loose = true; b.ghost = 0.5; this.held = null; this.cand = null;
       b.vx = this.hv.x; b.vy = Math.min(0, this.hv.y); b.vz = this.hv.z;
       this.emit('slip');
     }
@@ -435,7 +463,7 @@ class Machine {
   }
   beginReturn() {
     this.retDist = Math.max(0.01, Math.hypot(HOME.x - this.gx, HOME.z - this.gz));
-    this.dropAt = -1;
+    this.dropAt = -1; this.arrived = 0;
     if (this.held && !this.pity && this.s.innerDrop && Math.random() * 100 < this.s.innerChance) this.dropAt = rand(0, Math.max(0, Math.min(0.5, 1 - 2.2 / this.retDist))); // 離洞口至少 2.2 才丟
     this.go('return');
   }

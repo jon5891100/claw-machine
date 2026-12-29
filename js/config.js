@@ -50,7 +50,7 @@ const SETTING_TABS = [
     { title: '機台', items: [
       { k: 'name', t: 'text', label: '機台名稱', max: 12, def: '夾夾樂' },
       { k: 'fieldCount', t: 'range', label: '台面商品數量', min: 3, max: 42, step: 1, unit: '個', def: 24 },
-      { k: 'baffle', t: 'range', label: '洞口擋板高度', min: 0, max: 200, step: 10, unit: '%', def: 80, help: '越高，商品越不容易滾進或甩進洞口。' },
+      { k: 'baffle', t: 'range', label: '洞口擋板高度', min: 0, max: 200, step: 10, unit: '%', def: 80, help: '越高，甩過來的商品越不容易進洞。沒被夾起的商品不會自己掉進洞。' },
       { k: 'infinite', t: 'toggle', label: '無限庫存', def: true, help: '開啟時，商品的「數量」只當作出現比例；關閉時夾走就會扣庫存。' },
       { k: 'refill', t: 'toggle', label: '夾中後自動補貨', def: true },
       { k: 'sound', t: 'toggle', label: '音效', def: true },
