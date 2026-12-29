@@ -23,6 +23,10 @@ const SETTING_TABS = [
       { k: 'swingGain', t: 'range', label: '甩動幅度', min: 10, max: 100, step: 5, unit: '%', def: 45, when: 'swing' },
       { k: 'swingDamp', t: 'range', label: '停晃速度', min: 5, max: 100, step: 5, unit: '%', def: 35, when: 'swing', help: '越高，甩動後越快靜止。' },
     ]},
+    { title: '捏薄', note: '下爪途中，爪尖剛碰到商品上緣時按「收爪」，會捏住上緣把商品往爪子方向拖並翻動。太早收會抓空，太晚收就是一般夾法。', items: [
+      { k: 'pinch', t: 'toggle', label: '開啟捏薄', def: true, help: '需同時開啟下方的「下爪途中可再按一次收爪」。上升爪力越大，商品會被提得越高。' },
+      { k: 'pinchRange', t: 'range', label: '判定範圍', min: 10, max: 60, step: 5, unit: '%', def: 40, when: 'pinch', help: '爪尖深入商品高度多少以內算捏薄，越大越容易成功。40% 約有 0.17 秒可以按。' },
+    ]},
     { title: '速度與操作', items: [
       { k: 'moveSpeed', t: 'range', label: '天車移動速度', min: 40, max: 200, step: 10, unit: '%', def: 100 },
       { k: 'dropSpeed', t: 'range', label: '下爪速度', min: 40, max: 200, step: 10, unit: '%', def: 100 },

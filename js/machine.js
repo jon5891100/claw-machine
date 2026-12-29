@@ -121,7 +121,7 @@ class Machine {
   }
   fingers() { // 每支爪三個點：肩、肘、爪尖（世界座標）
     const b = this.clawBasis(), s = this.cs, o = this.open;
-    const hr = this.held ? this.held.r : 0;
+    const hr = this.held ? this.held.r * (this.pinch ? 1.5 : 1) : 0;
     const tipClosed = Math.max(0.1, hr * 0.5) / s, elbClosed = Math.max(0.62, hr * 1.02 / s);
     const er = elbClosed + (0.98 - elbClosed) * o, ey = -0.72 + 0.14 * o;
     const tr = tipClosed + (1.08 - tipClosed) * o, ty = -1.55 + 0.08 * o;
@@ -278,7 +278,7 @@ class Machine {
   go(p) { this.phase = p; this.t = 0; this.emit('phase', p); }
   press() { // 大按鈕
     if (this.phase === 'aim') { this.beginDrop(); return true; }
-    if (this.phase === 'drop' && this.s.earlyClose && this.t > 0.25) { this.beginClose(); return true; }
+    if (this.phase === 'drop' && this.s.earlyClose && this.t > 0.25) { this.beginClose(true); return true; }
     return false;
   }
   beginDrop() {
@@ -296,17 +296,22 @@ class Machine {
     }
     return best;
   }
-  beginClose() {
+  beginClose(early) { // early：玩家二收
     // 找出爪心附近的商品當作抓取對象
     const s = this.cs, R = 0.88 * s, h = this.hub, up = this.clawBasis().up;
+    // 捏薄：二收時爪尖只吃進商品上緣一小段（保底局一律當一般夾法）
+    const canPinch = early && this.s.pinch && !this.pity, tipY = h.y - 1.48 * s * up[1];
     let best = null, bs = 1e9;
+    this.pinch = false;
     for (const b of this.prizes) {
       const dx = b.x - h.x, dy = b.y - h.y, dz = b.z - h.z;
       const v = dx * up[0] + dy * up[1] + dz * up[2];
       const d = Math.sqrt(Math.max(0, dx * dx + dy * dy + dz * dz - v * v));
-      if (d > R || v > -0.3 * s || v < -1.75 * s) continue;
-      const sc = d + 0.5 * Math.abs(v + 1.0 * s);
-      if (sc < bs) { bs = sc; best = b; this.quality = 1.05 - 0.9 * (d / R) * (d / R); }
+      const depth = (b.y + b.r - tipY) / (2 * b.r); // 爪尖深入商品高度的比例
+      const pinch = canPinch && depth <= this.s.pinchRange / 100;
+      if (pinch ? (depth < 0.03 || d > 1.1 * s) : (d > R || v > -0.3 * s || v < -1.75 * s)) continue;
+      const sc = d + (pinch ? 0.3 : 0.5 * Math.abs(v + 1.0 * s));
+      if (sc < bs) { bs = sc; best = b; this.pinch = pinch; this.quality = 1.05 - 0.9 * (d / R) * (d / R); }
     }
     this.cand = best;
     if (best) {
@@ -314,12 +319,20 @@ class Machine {
       const b = this.clawBasis(), d = [best.x - h.x, best.y - h.y, best.z - h.z];
       const dot = a => a[0] * d[0] + a[1] * d[1] + a[2] * d[2];
       this.off = [dot(b.X), dot(b.up), dot(b.Z)];
+      if (this.pinch) {
+        const l = Math.hypot(d[0], d[2]) || 1;
+        this.pull = [-d[0] / l, -d[2] / l, Math.min(1, l / best.r)]; // 拖動方向與偏心程度
+        // 爪力越大、商品越輕，提得越高才滑掉
+        this.pinchTo = h.y + clamp(0.3 + 1.6 * this.s.gripLift / 100 * this.luck / best.w, 0.4, 2.4);
+        this.emit('pinch');
+      }
     }
     this.openTo = 0;
     this.go('close');
   }
   release() {
     const b = this.held;
+    this.pinch = false;
     this.openTo = 1;
     if (!b) return;
     b.held = false; b.loose = true; b.ghost = 0.7; this.held = null; this.cand = null;
@@ -381,7 +394,7 @@ class Machine {
       }
       case 'settle': {
         // 夾中就立刻結束；沒有商品還在掉落也不必再等
-        const falling = this.prizes.some(b => b.loose && (this.inChute(b) || b.vy < -1));
+        const falling = this.prizes.some(b => b.loose && ((b.x < CHUTE.x1 && b.z > CHUTE.z0) || Math.hypot(b.vx, b.vy, b.vz) > 0.8));
         if (this.roundWins || (this.t > 0.15 && !falling) || this.t > 2.5) {
           this.openTo = 0.25;
           const won = this.roundWins;
@@ -426,9 +439,9 @@ class Machine {
   updateHeld(dt) {
     const b = this.held;
     if (!b) return;
-    const s = this.cs, k = Math.min(1, 7 * dt), o = this.off;
+    const s = this.cs, k = Math.min(1, (this.pinch ? 4.5 : 7) * dt), o = this.off;
     o[0] -= o[0] * k; o[2] -= o[2] * k;
-    o[1] += (-1.0 * s - this.slip * b.r * 0.75 - o[1]) * k;
+    if (!this.pinch) o[1] += (-1.0 * s - this.slip * b.r * 0.75 - o[1]) * k;
     const B = this.clawBasis(), h = this.hub;
     b.x = h.x + B.X[0] * o[0] + B.up[0] * o[1] + B.Z[0] * o[2];
     b.y = h.y + B.X[1] * o[0] + B.up[1] * o[1] + B.Z[1] * o[2];
@@ -439,6 +452,17 @@ class Machine {
         b.x += p[0]; b.z += p[1];
         o[0] += p[0] * B.X[0] + p[1] * B.X[2]; o[1] += p[0] * B.up[0] + p[1] * B.up[2]; o[2] += p[0] * B.Z[0] + p[1] * B.Z[2];
       }
+    }
+    if (this.pinch) {
+      if (this.phase === 'close') return;
+      const [ux, uz, e] = this.pull; // 靠爪子的一側先被提起，商品跟著翻
+      b.om = [-uz * 3.2 * e, 0, ux * 3.2 * e];
+      if (this.hub.y >= this.pinchTo) {
+        const om = b.om;
+        this.release();
+        b.vx += ux * 0.9 * e; b.vz += uz * 0.9 * e; b.om = om;
+      }
+      return;
     }
     if (this.phase === 'close' || this.phase === 'settle') return;
     // 甩得越大離心力越大，負載超過爪力時商品逐漸滑出
@@ -457,6 +481,7 @@ class Machine {
     const q = this.s.topShake / 100;
     if (this.s.swing) { this.wx += rand(-1, 1) * q * 1.6; this.wz += rand(-1, 1) * q * 1.6; }
     if (!this.held || this.pity) return;
+    if (this.pinch) { this.release(); return; }
     this.slip += 0.35 * q * this.held.w / Math.max(0.2, this.grip());
     if (this.s.topRelease === 'open') { this.release(); this.emit('toprelease'); }
     else if (this.s.topRelease === 'weak') this.weak = 0.4;

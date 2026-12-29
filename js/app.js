@@ -41,6 +41,7 @@ const App = {
       if (d === 'top') { Sfx.top(); if (navigator.vibrate) navigator.vibrate(30); }
       this.hud();
     } else if (n === 'slip') { Sfx.slip(); this.toast('滑掉了'); }
+    else if (n === 'pinch') { Sfx.tick(); this.toast('捏薄'); if (navigator.vibrate) navigator.vibrate(20); }
     else if (n === 'inner') { Sfx.slip(); this.toast('內丟'); }
     else if (n === 'toprelease') Sfx.slip();
     else if (n === 'win') {
@@ -182,7 +183,7 @@ const App = {
     $('#goTxt').textContent = ph === 'idle' ? (s.free ? '開始' : '投幣開始') : ph === 'aim' ? '下爪' : early ? '收爪' : '等待';
     go.disabled = !(ph === 'idle' || ph === 'aim' || early);
     $('#hint').textContent = ph === 'idle' ? '鍵盤也能玩：方向鍵移動，空白鍵下爪'
-      : ph === 'aim' ? (s.swing ? '來回推搖桿甩爪，甩動中也能直接下爪' : '看影子對準落點') : early ? '再按一次可提前收爪'
+      : ph === 'aim' ? (s.swing ? '來回推搖桿甩爪，甩動中也能直接下爪' : '看影子對準落點') : early ? (s.pinch ? '爪尖剛碰到商品上緣時收爪，可以捏薄' : '再按一次可提前收爪')
       : ph === 'lift' && s.liftControl ? '上升時也能推搖桿甩爪' : '';
   },
   frame() {
