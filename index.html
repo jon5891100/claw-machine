@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>夾娃娃機</title>
+<meta name="description" content="可自訂商品與機台參數的三爪夾娃娃機">
+<meta name="theme-color" content="#0f3338">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="夾娃娃機">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="game">
+  <section id="stage">
+    <canvas id="cv" aria-label="夾娃娃機畫面，左右拖曳可轉動視角"></canvas>
+    <div id="topbar">
+      <button id="btnBag" class="chip">戰利品 <b id="bagN">0</b></button>
+      <button id="btnAdmin" class="chip">管理</button>
+    </div>
+    <div id="views" role="group" aria-label="視角">
+      <button data-v="-1">左側</button><button data-v="0" class="on">正面</button><button data-v="1">右側</button>
+    </div>
+    <p id="toast" role="status" aria-live="polite"></p>
+  </section>
+  <section id="panel">
+    <div id="lcd">
+      <div><span>代幣</span><b id="coins">0</b></div>
+      <div><span>時間</span><b id="time">--</b></div>
+      <div id="pityBox"><span>保底</span><b id="pity">0/10</b></div>
+    </div>
+    <div id="controls">
+      <div id="joy" role="application" aria-label="搖桿，也可用鍵盤方向鍵"><div id="stick"></div></div>
+      <button id="go"><span id="goTxt">投幣開始</span></button>
+    </div>
+    <p id="hint"></p>
+  </section>
+</main>
+
+<dialog id="dlgWin" class="card">
+  <canvas id="confetti"></canvas>
+  <p class="eyebrow">夾到了</p>
+  <div id="winPic" class="pic"></div>
+  <h2 id="winName"></h2>
+  <button class="primary" data-close>收下</button>
+</dialog>
+
+<dialog id="dlgBag" class="card">
+  <h2>戰利品</h2>
+  <div id="bagList"></div>
+  <button class="primary" data-close>關閉</button>
+</dialog>
+
+<dialog id="dlgPin" class="card">
+  <form id="pinForm" method="dialog">
+    <h2>管理者登入</h2>
+    <label for="pin">管理密碼</label>
+    <input id="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="8">
+    <p id="pinErr" class="err" role="alert"></p>
+    <div class="row"><button type="button" data-close>取消</button><button class="primary" type="submit">進入</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlgAdmin">
+  <header><h2>機台管理</h2><button class="primary" id="adminDone">完成</button></header>
+  <nav id="tabs" role="tablist"></nav>
+  <div id="adminBody"></div>
+</dialog>
+
+<dialog id="dlgProd" class="card wide">
+  <form id="prodForm" method="dialog"></form>
+</dialog>
+
+<script src="js/config.js"></script>
+<script src="js/machine.js"></script>
+<script src="js/renderer.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/admin.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
