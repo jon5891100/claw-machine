@@ -1,0 +1,142 @@
+/* 設定定義、預設值、儲存 */
+'use strict';
+
+// 後台畫面由這份表自動產生；要新增參數時在這裡加一筆即可
+const SETTING_TABS = [
+  { id: 'claw', name: '爪子', groups: [
+    { title: '爪力', note: '爪力約 50% 時，剛好抓得住重量 1.0 的商品；商品越重、抓得越偏，需要的爪力越高。', items: [
+      { k: 'gripLift', t: 'range', label: '上升爪力', min: 0, max: 100, step: 1, unit: '%', def: 50, help: '閉爪後往上拉時的力道。' },
+      { k: 'gripMove', t: 'range', label: '移動爪力', min: 0, max: 100, step: 1, unit: '%', def: 34, help: '到頂之後移往洞口時的力道，調低就容易半路掉。' },
+      { k: 'gripVar', t: 'range', label: '爪力浮動', min: 0, max: 50, step: 1, unit: '±%', def: 15, help: '每一局隨機增減的幅度，0 代表每局完全相同。' },
+      { k: 'clawSize', t: 'range', label: '爪子大小', min: 80, max: 130, step: 5, unit: '%', def: 100 },
+    ]},
+    { title: '頂到天車', items: [
+      { k: 'topRelease', t: 'select', label: '頂到天車時', def: 'keep', opts: [['keep', '不放爪'], ['weak', '鬆一下（爪力瞬間變弱）'], ['open', '完全放爪']], help: '選「完全放爪」時，商品會帶著甩動的速度飛出去，可以靠甩爪丟進洞口。' },
+      { k: 'topShake', t: 'range', label: '撞頂震動', min: 0, max: 100, step: 5, unit: '%', def: 30, help: '撞到天車時的晃動，越大商品越容易滑落。' },
+    ]},
+    { title: '內丟', items: [
+      { k: 'innerDrop', t: 'toggle', label: '開啟內丟', def: false, help: '夾到商品移往洞口的途中，爪子提前鬆開，把商品丟回機台內。' },
+      { k: 'innerChance', t: 'range', label: '內丟機率', min: 0, max: 100, step: 5, unit: '%', def: 30, when: 'innerDrop' },
+    ]},
+    { title: '甩爪', items: [
+      { k: 'swing', t: 'toggle', label: '允許甩爪', def: true, help: '關閉後爪子不會晃動。' },
+      { k: 'swingGain', t: 'range', label: '甩動幅度', min: 10, max: 100, step: 5, unit: '%', def: 45, when: 'swing' },
+      { k: 'swingDamp', t: 'range', label: '停晃速度', min: 5, max: 100, step: 5, unit: '%', def: 35, when: 'swing', help: '越高，甩動後越快靜止。' },
+    ]},
+    { title: '速度與操作', items: [
+      { k: 'moveSpeed', t: 'range', label: '天車移動速度', min: 40, max: 200, step: 10, unit: '%', def: 100 },
+      { k: 'dropSpeed', t: 'range', label: '下爪速度', min: 40, max: 200, step: 10, unit: '%', def: 100 },
+      { k: 'liftSpeed', t: 'range', label: '上升速度', min: 40, max: 200, step: 10, unit: '%', def: 100 },
+      { k: 'earlyClose', t: 'toggle', label: '下爪途中可再按一次收爪', def: true },
+      { k: 'liftControl', t: 'toggle', label: '上升途中可操作搖桿', def: false, help: '開啟後玩家可邊上升邊甩。' },
+    ]},
+  ]},
+  { id: 'rule', name: '規則', groups: [
+    { title: '保底', items: [
+      { k: 'pity', t: 'toggle', label: '開啟保底', def: true, help: '保底局爪力全滿、不內丟、頂到天車不放爪，直到夾中才重新計算。' },
+      { k: 'pityCount', t: 'range', label: '保底遊玩次數', min: 1, max: 100, step: 1, unit: '次', def: 10, when: 'pity', help: '連續沒中時，第幾次開始進入保底。' },
+      { k: 'pityAssist', t: 'toggle', label: '保底局自動對位', def: true, when: 'pity', help: '下爪時自動移到最近的商品上方，避免玩家抓空。' },
+      { k: 'pityShow', t: 'toggle', label: '讓玩家看到保底進度', def: true, when: 'pity' },
+    ]},
+    { title: '遊玩', items: [
+      { k: 'playTime', t: 'range', label: '每局操作時間', min: 5, max: 99, step: 1, unit: '秒', def: 30, help: '時間到會自動下爪。' },
+      { k: 'free', t: 'toggle', label: '免費遊玩', def: false },
+      { k: 'price', t: 'range', label: '每局代幣', min: 1, max: 20, step: 1, unit: '枚', def: 1, unless: 'free' },
+      { k: 'coins', t: 'range', label: '每次發放代幣', min: 1, max: 200, step: 1, unit: '枚', def: 30, unless: 'free' },
+      { k: 'autoCoins', t: 'toggle', label: '代幣用完自動再發放', def: true, unless: 'free' },
+    ]},
+  ]},
+  { id: 'cab', name: '機台', groups: [
+    { title: '機台', items: [
+      { k: 'name', t: 'text', label: '機台名稱', max: 12, def: '夾夾樂' },
+      { k: 'fieldCount', t: 'range', label: '台面商品數量', min: 3, max: 42, step: 1, unit: '個', def: 24 },
+      { k: 'baffle', t: 'range', label: '洞口擋板高度', min: 0, max: 200, step: 10, unit: '%', def: 80, help: '越高，商品越不容易滾進或甩進洞口。' },
+      { k: 'infinite', t: 'toggle', label: '無限庫存', def: true, help: '開啟時，商品的「數量」只當作出現比例；關閉時夾走就會扣庫存。' },
+      { k: 'refill', t: 'toggle', label: '夾中後自動補貨', def: true },
+      { k: 'sound', t: 'toggle', label: '音效', def: true },
+      { k: 'pin', t: 'text', label: '管理密碼', max: 8, def: '0000', numeric: true, help: '只防止玩家誤入後台，不是真正的資安保護。' },
+    ]},
+  ]},
+];
+
+const PRESETS = {
+  '佛心': { gripLift: 85, gripMove: 78, gripVar: 5, topRelease: 'keep', topShake: 10, innerDrop: false, pityCount: 5 },
+  '標準': { gripLift: 50, gripMove: 34, gripVar: 15, topRelease: 'keep', topShake: 30, innerDrop: false, pityCount: 10 },
+  '困難': { gripLift: 46, gripMove: 30, gripVar: 20, topRelease: 'weak', topShake: 60, innerDrop: true, innerChance: 40, pityCount: 25 },
+  '甩爪台': { gripLift: 85, gripMove: 80, gripVar: 5, topRelease: 'open', topShake: 20, innerDrop: false, swing: true, swingGain: 85, swingDamp: 15, liftControl: true, baffle: 40, pityCount: 20 },
+};
+
+const SHAPES = [['bear', '小熊玩偶'], ['bunny', '兔子玩偶'], ['ball', '圓球'], ['box', '方盒']];
+
+const DEFAULT_PRODUCTS = [
+  { id: 'p1', name: '奶茶小熊', shape: 'bear', color: '#c98d5a', emoji: '🧋', img: '', size: 58, weight: 1.0, stock: 6 },
+  { id: 'p2', name: '草莓兔兔', shape: 'bunny', color: '#f7a8b8', emoji: '🍓', img: '', size: 56, weight: 0.9, stock: 6 },
+  { id: 'p3', name: '扭蛋球', shape: 'ball', color: '#2fb5a8', emoji: '⭐', img: '', size: 46, weight: 0.7, stock: 5 },
+  { id: 'p4', name: '零食箱', shape: 'box', color: '#ffb52e', emoji: '🍪', img: '', size: 56, weight: 1.2, stock: 4 },
+  { id: 'p5', name: '藍牙耳機', shape: 'box', color: '#e9edf0', emoji: '🎧', img: '', size: 48, weight: 0.8, stock: 2 },
+  { id: 'p6', name: '巨無霸熊', shape: 'bear', color: '#7d8fd1', emoji: '💎', img: '', size: 70, weight: 1.4, stock: 1 },
+];
+
+function eachSetting(fn) {
+  for (const tab of SETTING_TABS) for (const g of tab.groups) for (const s of g.items) fn(s);
+}
+function defaultSettings() {
+  const o = {};
+  eachSetting(s => { o[s.k] = s.def; });
+  return o;
+}
+// 匯入或讀檔的資料一律經過這裡，避免壞值進入遊戲
+function cleanSettings(raw) {
+  const o = defaultSettings();
+  if (!raw || typeof raw !== 'object') return o;
+  eachSetting(s => {
+    const v = raw[s.k];
+    if (v === undefined || v === null) return;
+    if (s.t === 'range') { const n = Number(v); if (isFinite(n)) o[s.k] = Math.min(s.max, Math.max(s.min, n)); }
+    else if (s.t === 'toggle') o[s.k] = v === true;
+    else if (s.t === 'select') { if (s.opts.some(x => x[0] === v)) o[s.k] = v; }
+    else {
+      let str = String(v).slice(0, s.max);
+      if (s.numeric) str = str.replace(/\D/g, '');
+      if (str.trim()) o[s.k] = str;
+    }
+  });
+  return o;
+}
+function cleanProduct(p, i) {
+  const num = (v, a, b, d) => { const n = Number(v); return isFinite(n) ? Math.min(b, Math.max(a, n)) : d; };
+  p = p || {};
+  return {
+    id: String(p.id || 'p' + Date.now() + '_' + i).slice(0, 40),
+    name: String(p.name || '未命名商品').slice(0, 20),
+    shape: SHAPES.some(s => s[0] === p.shape) ? p.shape : 'box',
+    color: /^#[0-9a-f]{6}$/i.test(p.color) ? p.color : '#ffb52e',
+    emoji: String(p.emoji || '').slice(0, 12),
+    img: /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(p.img || '') ? p.img : '',
+    size: num(p.size, 40, 72, 55),
+    weight: num(p.weight, 0.3, 3, 1),
+    stock: Math.round(num(p.stock, 0, 999, 1)),
+  };
+}
+
+const Store = {
+  KEY: 'claw-pwa-v1',
+  load() {
+    let d = {};
+    try { d = JSON.parse(localStorage.getItem(this.KEY)) || {}; } catch (e) { /* 首次使用或資料損壞 */ }
+    const settings = cleanSettings(d.settings);
+    const st = d.stats || {};
+    return {
+      settings,
+      products: Array.isArray(d.products) ? d.products.map(cleanProduct) : DEFAULT_PRODUCTS.map(cleanProduct),
+      coins: Number.isFinite(d.coins) ? d.coins : settings.coins,
+      miss: Number.isFinite(d.miss) ? d.miss : 0,
+      stats: { plays: +st.plays || 0, wins: +st.wins || 0, spent: +st.spent || 0, by: (st.by && typeof st.by === 'object') ? st.by : {} },
+      bag: Array.isArray(d.bag) ? d.bag.slice(0, 200) : [],
+    };
+  },
+  save(data) {
+    try { localStorage.setItem(this.KEY, JSON.stringify(data)); return true; }
+    catch (e) { return false; }
+  },
+};
