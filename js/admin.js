@@ -12,7 +12,8 @@ function el(tag, props, ...kids) {
 function picOf(p) { // 商品縮圖
   const d = el('div', { className: 'pic' });
   d.style.background = (p.color || '#ffc933') + '55';
-  if (p.img) d.append(el('img', { src: p.img, alt: '' })); else d.textContent = p.emoji || '🎁';
+  const src = p.img || ((p.shape === 'player' || p.shape === 'basketball') && App.r.thumb(cleanProduct(p)));
+  if (src) d.append(el('img', { src, alt: '' })); else d.textContent = p.emoji || '🎁';
   return d;
 }
 function twoTap(btn, fn) { // 按兩次才執行，避免誤觸
@@ -30,6 +31,7 @@ const Admin = {
   open(app) {
     this.app = app; this.dirty = false; this.fieldKey = this.key();
     this.render();
+    $('#adminTitle').textContent = app.data.settings.name;
     $('#dlgAdmin').showModal();
   },
   key() { const s = this.app.data.settings; return [s.fieldCount, s.infinite].join(); },
@@ -124,10 +126,20 @@ const Admin = {
     const box = el('div', {}), showPic = () => box.replaceChildren(picOf(p));
     showPic();
     const name = el('input', { type: 'text', maxLength: 20, value: p.name });
+    const hair = el('select', { onchange: e => { p.hair = e.target.value; showPic(); } }, ...HAIRS.map(s => el('option', { value: s[0] }, s[1])));
+    hair.value = p.hair;
+    const hairColor = el('input', { type: 'color', value: p.hairColor, oninput: e => { p.hairColor = e.target.value; showPic(); } });
+    const skin = el('input', { type: 'color', value: p.skin, oninput: e => { p.skin = e.target.value; showPic(); } });
+    const team = el('input', { type: 'text', maxLength: 4, value: p.team, oninput: e => { p.team = e.target.value.trim(); showPic(); } });
+    const numb = el('input', { type: 'text', inputMode: 'numeric', maxLength: 2, value: p.num, oninput: e => { p.num = e.target.value.replace(/\D/g, ''); showPic(); } });
+    const extra = el('div', {}, el('div', { className: 'two' }, fld('髮型', hair), fld('髮色', hairColor)),
+      el('div', { className: 'two' }, fld('球衣文字', team), fld('背號', numb)), fld('膚色', skin));
+    const showExtra = () => { extra.hidden = p.shape !== 'player'; };
+    showExtra();
     const emoji = el('input', { type: 'text', maxLength: 12, value: p.emoji, oninput: e => { p.emoji = e.target.value.trim(); showPic(); } });
     const color = el('input', { type: 'color', value: p.color, oninput: e => { p.color = e.target.value; showPic(); } });
     const shape = el('select', {}, ...SHAPES.map(s => el('option', { value: s[0] }, s[1])));
-    shape.value = p.shape; shape.onchange = () => { p.shape = shape.value; };
+    shape.value = p.shape; shape.onchange = () => { p.shape = shape.value; showExtra(); showPic(); };
     const stock = el('input', { type: 'number', min: 0, max: 999, value: p.stock });
     const file = el('input', { type: 'file', accept: 'image/*', hidden: true });
     const rm = el('button', { type: 'button', textContent: '移除照片', hidden: !p.img, onclick: () => { p.img = ''; rm.hidden = true; showPic(); } });
@@ -142,7 +154,7 @@ const Admin = {
       fld('商品名稱', name),
       el('div', { className: 'two' }, fld('外型', shape), fld('數量', stock)),
       el('div', { className: 'two' }, fld('圖案（沒有照片時）', emoji), fld('顏色', color)),
-      slider('大小', 'size', 40, 72, 1, v => v), slider('重量', 'weight', 0.3, 3, 0.1, v => v.toFixed(1)), err,
+      extra, slider('大小', 'size', 40, 72, 1, v => v), slider('重量', 'weight', 0.3, 3, 0.1, v => v.toFixed(1)), err,
       el('div', { className: 'row' },
         orig && twoTap(el('button', { type: 'button', className: 'warn', textContent: '刪除' }), () => {
           this.app.data.products = this.app.data.products.filter(x => x.id !== p.id); done();
@@ -183,7 +195,7 @@ const Admin = {
     b.append(el('h3', {}, '各商品夾出數量'));
     const rows = Object.values(st.by).sort((x, y) => y.n - x.n);
     b.append(rows.length ? el('table', {}, el('tbody', {}, ...rows.map(r => tr(r.name, r.n)))) : el('p', { className: 'note' }, '還沒有商品被夾出。'));
-    b.append(el('div', { className: 'row', style: 'margin-top:18px' }, twoTap(el('button', { type: 'button', className: 'warn', textContent: '清除統計與戰利品' }), () => {
+    b.append(el('div', { className: 'row', style: 'margin-top:18px' }, twoTap(el('button', { type: 'button', className: 'warn', textContent: '清除這台統計與全部戰利品' }), () => {
       this.app.data.stats = { plays: 0, wins: 0, spent: 0, by: {} }; this.app.data.bag = []; this.save(); this.app.hud(); this.render();
     })));
   },
@@ -200,14 +212,14 @@ const Admin = {
       } catch (e) { msg.textContent = '這不是夾娃娃機的備份檔，沒有變更任何設定。'; }
       file.value = '';
     };
-    b.append(el('h3', {}, '備份與搬移'), el('p', { className: 'note' }, '設定只存在這台裝置的瀏覽器裡。要換裝置，請匯出後到新裝置匯入。備份檔不含管理密碼。'), file,
+    b.append(el('h3', {}, '備份與搬移'), el('p', { className: 'note' }, `目前是「${this.app.data.settings.name}」。匯出和匯入都只針對這一台機台，匯入會覆蓋它的商品與參數。設定只存在這台裝置的瀏覽器裡，備份檔不含管理密碼。`), file,
       el('div', { className: 'row' }, el('button', { type: 'button', textContent: '匯出設定與商品', onclick: () => {
         const settings = { ...this.app.data.settings }; delete settings.pin;
         const u = URL.createObjectURL(new Blob([JSON.stringify({ settings, products: this.app.data.products }, null, 1)], { type: 'application/json' }));
-        el('a', { href: u, download: '夾娃娃機設定.json' }).click(); setTimeout(() => URL.revokeObjectURL(u), 5000);
+        el('a', { href: u, download: `夾娃娃機設定_${this.app.data.settings.name.replace(/[\\/:*?"<>|]/g, '')}.json` }).click(); setTimeout(() => URL.revokeObjectURL(u), 5000);
       } }), el('button', { type: 'button', textContent: '匯入', onclick: () => file.click() })), msg,
       el('h3', {}, '還原'), el('div', { className: 'row' }, twoTap(el('button', { type: 'button', className: 'warn', textContent: '參數還原預設值（保留商品）' }), () => {
-        this.app.data.settings = Object.assign(defaultSettings(), { pin: this.app.data.settings.pin }); this.save(); this.app.toast('已還原');
+        this.app.data.settings = Object.assign(defaultSettings(), MACHINES[this.app.data.cur].set, { pin: this.app.data.settings.pin, name: this.app.data.settings.name }); this.save(); this.app.toast('已還原');
       })));
   },
 };

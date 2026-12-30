@@ -6,8 +6,7 @@ const App = {
   init() {
     try { this.r = new Renderer($('#cv')); }
     catch (e) { $('#hint').textContent = '這個瀏覽器不支援 WebGL 2，請改用新版 Chrome、Edge 或 Safari。'; $('#go').disabled = true; console.error(e); return; }
-    this.m = new Machine(this.data.settings, this.data.products, { getMiss: () => this.data.miss, event: (n, d) => this.on(n, d) });
-    this.applySettings(true);
+    this.ms = []; this.useMachine(this.data.cur);
     this.input();
     this.ui();
     let last = performance.now(), acc = 0;
@@ -25,6 +24,25 @@ const App = {
     if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(e => console.warn('離線功能未啟用', e));
   },
   save() { return Store.save(this.data); },
+  useMachine(i) { // 每台各自保留台面、參數、保底與統計；代幣和戰利品共用
+    const d = this.data, fresh = !this.ms[i];
+    d.cur = i;
+    if (fresh) this.ms[i] = new Machine(d.settings, d.products, { getMiss: () => d.miss, event: (n, x) => this.on(n, x) });
+    this.m = this.ms[i];
+    document.body.dataset.machine = d.now.id;
+    this.r.setTheme(THEMES[d.now.id]);
+    this.applySettings(fresh);
+  },
+  switchMachine() {
+    if (this.m.phase !== 'idle') { this.toast('請等這一局結束'); return; }
+    this.setJoy(0, 0);
+    this.useMachine((this.data.cur + 1) % this.data.machines.length);
+    this.save(); Sfx.tick(); this.toast(this.data.settings.name);
+  },
+  findProduct(w) { // 戰利品可能來自任何一台
+    for (const m of this.data.machines) { const p = m.products.find(x => x.id === w.id && x.name === w.name); if (p) return p; }
+    return w;
+  },
   applySettings(refill) {
     const s = this.data.settings, m = this.m;
     m.s = s; m.products = this.data.products; m.buildBoxes();
@@ -151,10 +169,11 @@ const App = {
     document.querySelectorAll('[data-close]').forEach(b => { b.onclick = () => b.closest('dialog').close(); });
     $('#dlgWin').addEventListener('close', () => setTimeout(() => this.showWin(), 200));
     $('#btnBag').onclick = () => {
-      const l = this.data.bag.map(w => { const p = this.data.products.find(x => x.id === w.id); return el('div', {}, picOf(p && p.name === w.name ? p : w), w.name); });
+      const l = this.data.bag.map(w => { return el('div', {}, picOf(this.findProduct(w)), w.name); });
       $('#bagList').replaceChildren(...(l.length ? l : [el('p', { className: 'empty' }, '還沒有戰利品，夾到的商品會收在這裡。')]));
       $('#dlgBag').showModal();
     };
+    $('#btnSwap').onclick = () => this.switchMachine();
     $('#btnAdmin').onclick = () => {
       if (this.m.phase !== 'idle') { this.toast('請等這一局結束'); return; }
       $('#pin').value = ''; $('#pinErr').textContent = ''; $('#dlgPin').showModal(); $('#pin').focus();
@@ -176,6 +195,7 @@ const App = {
     const d = this.data, s = d.settings, ph = this.m.phase;
     $('#coins').textContent = s.free ? '免費' : d.coins;
     $('#bagN').textContent = d.bag.length;
+    $('#swapN').textContent = (d.cur + 1) + '/' + d.machines.length;
     $('#pityBox').hidden = !(s.pity && s.pityShow);
     $('#pity').textContent = this.pityReady() ? '啟動' : `${d.miss + 1}/${s.pityCount}`;
     $('#pityBox').classList.toggle('hot', this.pityReady());

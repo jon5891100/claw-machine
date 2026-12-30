@@ -130,7 +130,9 @@ class Machine {
       const a = Math.PI / 2 + i * Math.PI * 2 / 3, c = Math.cos(a), d = Math.sin(a);
       const pt = (r, y) => [0, 1, 2].map(k =>
         [this.hub.x, this.hub.y, this.hub.z][k] + s * (b.X[k] * c * r + b.Z[k] * d * r + b.up[k] * y));
-      out.push([pt(0.26, -0.08), pt(er, ey), pt(tr, ty)]);
+      const f = [pt(0.26, -0.08), pt(er, ey), pt(tr, ty)];
+      for (const q of f) { q[0] = clamp(q[0], 0.07 - CAB.W, CAB.W - 0.07); q[2] = clamp(q[2], 0.07 - CAB.D, CAB.D - 0.07); } // 爪子不穿出玻璃
+      out.push(f);
     }
     return out;
   }
@@ -193,6 +195,8 @@ class Machine {
       const b = P[i];
       if (b.held) { b.vx = this.hv.x; b.vy = this.hv.y; b.vz = this.hv.z; this.spin(b, dt); continue; }
       b.vx = (b.x - b.px) / dt; b.vy = (b.y - b.py) / dt; b.vz = (b.z - b.pz) / dt;
+      const sv = Math.hypot(b.vx, b.vz);
+      if (sv > 6) { b.vx *= 6 / sv; b.vz *= 6 / sv; }
       if (b.touch) {
         b.vx *= drag; b.vz *= drag;
         if (b.vy > 1.2) b.vy = 1.2;
@@ -222,8 +226,9 @@ class Machine {
   }
   solveWorld(b) {
     const W = CAB.W - b.r, D = CAB.D - b.r;
-    if (b.x > W) b.x = W; else if (b.x < -W) b.x = -W;
-    if (b.z > D) b.z = D; else if (b.z < -D) b.z = -D;
+    // 碰到玻璃只停下來，不把推回的距離算成速度，否則商品會被彈飛
+    if (b.x > W) b.px = b.x = W; else if (b.x < -W) b.px = b.x = -W;
+    if (b.z > D) b.pz = b.z = D; else if (b.z < -D) b.pz = b.z = -D;
     // 只有被爪子夾起過的商品能進洞；其他商品不會被擠過擋板
     if (!b.loose) { const k = this.keepOut(b); if (k) { b.x += k[0]; b.z += k[1]; } }
     for (const o of this.boxes) {
@@ -431,9 +436,12 @@ class Machine {
     this.wx += (-GRAV / L * Math.sin(this.ax) - (damp + 1.2 * dL / L) * this.wx) * dt;
     this.wz += (-GRAV / L * Math.sin(this.az) - (damp + 1.2 * dL / L) * this.wz) * dt;
     this.ax += this.wx * dt; this.az += this.wz * dt;
-    const M = 0.85;
-    if (Math.abs(this.ax) > M) { this.ax = clamp(this.ax, -M, M); this.wx *= -0.3; }
-    if (Math.abs(this.az) > M) { this.az = clamp(this.az, -M, M); this.wz *= -0.3; }
+    // 爪子甩到玻璃就彈回：依天車離玻璃的距離算出最大擺角
+    const c = this.cs, reach = Math.max((0.45 + 0.5 * this.open) * c, this.held ? this.held.r : 0);
+    const lim = room => Math.min(0.85, Math.asin(clamp((room - reach) / (L + 1.4 * c), 0, 0.75)));
+    const hit = (a, w, lo, hi) => a > hi ? [hi, w > 0 ? -0.35 * w : w] : a < -lo ? [-lo, w < 0 ? -0.35 * w : w] : [a, w];
+    [this.ax, this.wx] = hit(this.ax, this.wx, lim(CAB.W + this.gx), lim(CAB.W - this.gx));
+    [this.az, this.wz] = hit(this.az, this.wz, lim(CAB.D + this.gz), lim(CAB.D - this.gz));
   }
 
   updateHeld(dt) {
@@ -446,6 +454,11 @@ class Machine {
     b.x = h.x + B.X[0] * o[0] + B.up[0] * o[1] + B.Z[0] * o[2];
     b.y = h.y + B.X[1] * o[0] + B.up[1] * o[1] + B.Z[1] * o[2];
     b.z = h.z + B.X[2] * o[0] + B.up[2] * o[1] + B.Z[2] * o[2];
+    const gx = clamp(b.x, b.r - CAB.W, CAB.W - b.r) - b.x, gz = clamp(b.z, b.r - CAB.D, CAB.D - b.r) - b.z;
+    if (gx || gz) { // 夾著的商品也不能超出玻璃
+      b.x += gx; b.z += gz;
+      o[0] += gx * B.X[0] + gz * B.X[2]; o[1] += gx * B.up[0] + gz * B.up[2]; o[2] += gx * B.Z[0] + gz * B.Z[2];
+    }
     if (b.y - b.r < this.baffleH) { // 還沒拉過擋板高度前，不能穿過擋板
       const p = this.keepOut(b);
       if (p) {

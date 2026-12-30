@@ -70,7 +70,8 @@ const PRESETS = {
   '甩爪台': { gripLift: 85, gripMove: 80, gripVar: 5, topRelease: 'open', topShake: 20, innerDrop: false, swing: true, swingGain: 85, swingDamp: 15, liftControl: true, baffle: 40, pityCount: 20 },
 };
 
-const SHAPES = [['bear', '小熊玩偶'], ['bunny', '兔子玩偶'], ['ball', '圓球'], ['box', '方盒']];
+const SHAPES = [['bear', '小熊玩偶'], ['bunny', '兔子玩偶'], ['ball', '圓球'], ['box', '方盒'], ['player', '球員娃娃'], ['basketball', '籃球']];
+const HAIRS = [['buzz', '平頭'], ['pomp', '飛機頭'], ['bangs', '長瀏海'], ['neat', '短髮'], ['curl', '捲髮'], ['flat', '方頭'], ['spiky', '朝天頭'], ['coach', '白髮眼鏡']];
 
 const DEFAULT_PRODUCTS = [
   { id: 'p1', name: '奶茶小熊', shape: 'bear', color: '#c98d5a', emoji: '🧋', img: '', size: 58, weight: 1.0, stock: 6 },
@@ -80,6 +81,28 @@ const DEFAULT_PRODUCTS = [
   { id: 'p5', name: '藍牙耳機', shape: 'box', color: '#e9edf0', emoji: '🎧', img: '', size: 48, weight: 0.8, stock: 2 },
   { id: 'p6', name: '巨無霸熊', shape: 'bear', color: '#7d8fd1', emoji: '💎', img: '', size: 70, weight: 1.4, stock: 1 },
 ];
+
+const SLAM_PRODUCTS = [
+  { id: 's1', name: '櫻木花道', shape: 'player', color: '#c8202f', team: '湘北', num: '10', hair: 'buzz', hairColor: '#d2351f', skin: '#f3c9a0', emoji: '🏀', size: 60, weight: 1.0, stock: 5 },
+  { id: 's2', name: '流川楓', shape: 'player', color: '#c8202f', team: '湘北', num: '11', hair: 'bangs', hairColor: '#17171c', skin: '#f7d8b8', emoji: '🏀', size: 59, weight: 1.0, stock: 5 },
+  { id: 's3', name: '三井壽', shape: 'player', color: '#c8202f', team: '湘北', num: '14', hair: 'neat', hairColor: '#20232e', skin: '#f3c9a0', emoji: '🏀', size: 58, weight: 0.9, stock: 5 },
+  { id: 's4', name: '宮城良田', shape: 'player', color: '#c8202f', team: '湘北', num: '7', hair: 'curl', hairColor: '#4a2f22', skin: '#dba775', emoji: '🏀', size: 54, weight: 0.8, stock: 5 },
+  { id: 's5', name: '赤木剛憲', shape: 'player', color: '#c8202f', team: '湘北', num: '4', hair: 'flat', hairColor: '#1a1a1a', skin: '#c98f60', emoji: '🏀', size: 68, weight: 1.4, stock: 3 },
+  { id: 's6', name: '仙道彰', shape: 'player', color: '#f4f6fa', team: '陵南', num: '7', hair: 'spiky', hairColor: '#1c1f2b', skin: '#f3c9a0', emoji: '🏀', size: 57, weight: 1.0, stock: 3 },
+  { id: 's7', name: '安西教練', shape: 'player', color: '#e8e2d2', team: '', num: '', hair: 'coach', hairColor: '#f2f2f2', skin: '#f3c9a0', emoji: '🏀', size: 66, weight: 1.3, stock: 2 },
+  { id: 's8', name: '籃球', shape: 'basketball', color: '#d9702b', emoji: '🏀', size: 50, weight: 0.8, stock: 4 },
+];
+
+// 內建機台；要再加一台時，在這裡加一筆並在 style.css 補上同名的面板配色
+const MACHINES = [
+  { id: 'classic', name: '夾夾樂', products: DEFAULT_PRODUCTS, set: {} },
+  { id: 'slam', name: '灌籃高手', products: SLAM_PRODUCTS, set: { fieldCount: 22 } },
+];
+const THEMES = {
+  classic: { body: '#ffc933', trim: '#ff5a4a', wall: 'rays', floor: 'check' },
+  slam: { body: '#b81d2b', trim: '#1f1a1a', wall: 'gym', floor: 'wood' },
+};
+const GLOBAL_KEYS = ['pin', 'sound', 'coins', 'autoCoins']; // 所有機台共用的設定
 
 function eachSetting(fn) {
   for (const tab of SETTING_TABS) for (const g of tab.groups) for (const s of g.items) fn(s);
@@ -115,6 +138,11 @@ function cleanProduct(p, i) {
     name: String(p.name || '未命名商品').slice(0, 20),
     shape: SHAPES.some(s => s[0] === p.shape) ? p.shape : 'box',
     color: /^#[0-9a-f]{6}$/i.test(p.color) ? p.color : '#ffb52e',
+    team: String(p.team || '').slice(0, 4),
+    num: String(p.num === undefined || p.num === null ? '' : p.num).replace(/\D/g, '').slice(0, 2),
+    hair: HAIRS.some(h => h[0] === p.hair) ? p.hair : 'neat',
+    hairColor: /^#[0-9a-f]{6}$/i.test(p.hairColor) ? p.hairColor : '#20232e',
+    skin: /^#[0-9a-f]{6}$/i.test(p.skin) ? p.skin : '#f3c9a0',
     emoji: String(p.emoji || '').slice(0, 12),
     img: /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(p.img || '') ? p.img : '',
     size: num(p.size, 40, 72, 55),
@@ -128,19 +156,35 @@ const Store = {
   load() {
     let d = {};
     try { d = JSON.parse(localStorage.getItem(this.KEY)) || {}; } catch (e) { /* 首次使用或資料損壞 */ }
-    const settings = cleanSettings(d.settings);
-    const st = d.stats || {};
-    return {
-      settings,
-      products: Array.isArray(d.products) ? d.products.map(cleanProduct) : DEFAULT_PRODUCTS.map(cleanProduct),
-      coins: Number.isFinite(d.coins) ? d.coins : settings.coins,
-      miss: Number.isFinite(d.miss) ? d.miss : 0,
-      stats: { plays: +st.plays || 0, wins: +st.wins || 0, spent: +st.spent || 0, by: (st.by && typeof st.by === 'object') ? st.by : {} },
+    // 舊版只有一台機台：原有的商品、參數、統計整組搬到第一台
+    const saved = Array.isArray(d.machines) ? d.machines : (d.settings || d.products) ? [{ ...d, id: 'classic' }] : [];
+    const machines = MACHINES.map(def => {
+      const m = saved.find(x => x && x.id === def.id) || {}, st = m.stats || {};
+      return {
+        id: def.id,
+        settings: cleanSettings(m.settings || { ...def.set, name: def.name }),
+        products: (Array.isArray(m.products) ? m.products : def.products).map(cleanProduct),
+        miss: Number.isFinite(m.miss) ? m.miss : 0,
+        stats: { plays: +st.plays || 0, wins: +st.wins || 0, spent: +st.spent || 0, by: (st.by && typeof st.by === 'object') ? st.by : {} },
+      };
+    });
+    const data = {
+      machines, cur: Math.max(0, machines.findIndex(m => m.id === d.cur)),
+      coins: Number.isFinite(d.coins) ? d.coins : machines[0].settings.coins,
       bag: Array.isArray(d.bag) ? d.bag.slice(0, 200) : [],
+      get now() { return this.machines[this.cur]; },
+      syncGlobal() { for (const m of this.machines) for (const k of GLOBAL_KEYS) m.settings[k] = this.now.settings[k]; },
     };
+    // data.settings、products、miss、stats 一律指向目前這台
+    for (const k of ['settings', 'products', 'miss', 'stats']) Object.defineProperty(data, k, { get() { return this.now[k]; }, set(v) { this.now[k] = v; } });
+    if (!Array.isArray(d.machines)) { const c = data.cur; data.cur = 0; data.syncGlobal(); data.cur = c; }
+    return data;
   },
   save(data) {
-    try { localStorage.setItem(this.KEY, JSON.stringify(data)); return true; }
-    catch (e) { return false; }
+    try {
+      data.syncGlobal();
+      localStorage.setItem(this.KEY, JSON.stringify({ machines: data.machines, cur: data.now.id, coins: data.coins, bag: data.bag }));
+      return true;
+    } catch (e) { return false; }
   },
 };

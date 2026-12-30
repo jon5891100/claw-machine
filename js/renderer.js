@@ -67,11 +67,11 @@ class Renderer {
   constructor(canvas) {
     this.cv = canvas;
     this.az = 0; this.azTo = 0; this.pitch = 0.3;
-    this.icons = new Map(); this.cache = new Map();
+    this.icons = new Map(); this.cache = new Map(); this.thumbs = new Map(); this.theme = THEMES.classic;
     const gl = this.gl = canvas.getContext('webgl2', { antialias: true, alpha: true });
     if (!gl) throw new Error('webgl2');
     canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); this.lost = true; });
-    canvas.addEventListener('webglcontextrestored', () => { this.lost = false; this.cache.clear(); this.init(); this.setName(this.name); });
+    canvas.addEventListener('webglcontextrestored', () => { this.lost = false; this.cache.clear(); this.nameTex = null; this.init(); this.setName(this.name); });
     this.init();
   }
   init() {
@@ -89,8 +89,14 @@ class Renderer {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     // 光從正上方打下，影子位置就是爪子的落點
     this.S = new Float32Array([1 / 3.4, 0, 0, 0, 0, 0, -2 / 8.6, 0, 0, -1 / 2.9, 0, 0, 0, 0, 2 * 7 / 8.6 - 1, 1]);
-    this.wall = this.texture(this.paintWall()); this.glass = this.texture(this.paintGlass());
-    this.floorTex = this.texture(this.paintFloor());
+    this.glass = this.texture(this.paintGlass());
+    this.wall = this.floorTex = null; this.setTheme(this.theme);
+  }
+  setTheme(t) {
+    this.theme = t;
+    for (const x of [this.wall, this.floorTex]) if (x) this.gl.deleteTexture(x);
+    this.wall = this.texture(t.wall === 'gym' ? this.paintGym() : this.paintWall());
+    this.floorTex = this.texture(t.floor === 'wood' ? this.paintWood() : this.paintFloor());
   }
   program(vs, fs) {
     const gl = this.gl, p = gl.createProgram();
@@ -172,6 +178,26 @@ class Renderer {
     for (let i = 0; i < 12; i++) { g.beginPath(); g.arc(i * 46 + 3, 0, 23, 0, 7); g.fill(); }
     return c;
   }
+  paintGym() { // 體育館背景：看台光束與籃框
+    const [c, g] = this.canvas(512, 512);
+    g.fillStyle = '#f0c48a'; g.fillRect(0, 0, 512, 512);
+    g.translate(256, 190);
+    for (let i = 0; i < 24; i += 2) { g.fillStyle = '#e6ae6b'; g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, 520, i * Math.PI / 12, (i + 1) * Math.PI / 12); g.fill(); }
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.fillStyle = '#b81d2b'; g.fillRect(0, 0, 512, 34); g.fillStyle = '#1f1a1a'; g.fillRect(0, 34, 512, 8);
+    g.fillStyle = '#5b4a42'; g.fillRect(248, 42, 16, 40);
+    g.fillStyle = '#fffaf0'; g.strokeStyle = '#1f1a1a'; g.lineWidth = 7; g.beginPath(); g.roundRect(166, 74, 180, 122, 6); g.fill(); g.stroke();
+    g.strokeStyle = '#b81d2b'; g.lineWidth = 6; g.strokeRect(222, 122, 68, 50);
+    g.strokeStyle = '#fffaf0'; g.lineWidth = 4;
+    for (let i = 0; i <= 6; i++) { g.beginPath(); g.moveTo(214 + i * 14, 192); g.lineTo(226 + i * 10, 262); g.stroke(); g.beginPath(); g.moveTo(214 + i * 14, 192); g.lineTo(226 + (6 - i) * 10, 262); g.stroke(); }
+    g.strokeStyle = '#e2571e'; g.lineWidth = 9; g.beginPath(); g.ellipse(256, 192, 46, 11, 0, 0, 7); g.stroke();
+    return c;
+  }
+  paintWood() {
+    const [c, g] = this.canvas(512, 512), tone = ['#e2a865', '#dba05c', '#e8b274', '#d99b57'];
+    for (let i = 0; i < 16; i++) for (let j = -1; j < 4; j++) { g.fillStyle = tone[(i * 5 + j * 3 + 8) % 4]; g.fillRect(i * 32, j * 170 + (i % 3) * 56, 31, 169); g.fillStyle = '#c08443'; g.fillRect(i * 32 + 31, 0, 1, 512); }
+    return c;
+  }
   paintFloor() {
     const [c, g] = this.canvas(256, 256);
     for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) { g.fillStyle = (i + j) % 2 ? '#fff4d9' : '#a8ded6'; g.fillRect(i * 32, j * 32, 32, 32); }
@@ -187,13 +213,29 @@ class Renderer {
   setName(name) {
     this.name = name;
     const [c, g] = this.canvas(1024, 160);
-    g.fillStyle = '#ff5a4a'; g.fillRect(0, 0, 1024, 160);
+    g.fillStyle = this.theme.trim; g.fillRect(0, 0, 1024, 160);
     for (let i = 0; i < 26; i++) for (const y of [14, 146]) { g.fillStyle = i % 2 ? '#fff6e0' : '#ffc933'; g.beginPath(); g.arc(20 + i * 39.4, y, 7, 0, 7); g.fill(); }
     let fs = 96; const font = () => { g.font = `900 ${fs}px "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif`; };
     font(); while (g.measureText(name).width > 900 && fs > 30) { fs -= 4; font(); }
     g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#fff6e0'; g.fillText(name, 512, 84);
     if (this.nameTex) this.gl.deleteTexture(this.nameTex);
     this.nameTex = this.texture(c);
+  }
+  thumb(p) { // 把立體商品拍成小圖，給戰利品與後台列表使用
+    const key = this.look(p).key, old = this.thumbs.get(key);
+    if (old) return old;
+    const gl = this.gl, cv = this.cv, n = Math.min(200, cv.width, cv.height);
+    if (this.lost || n < 60) return '';
+    this.list = [];
+    this.prize({ p, x: 0, y: 0, z: 0, r: 1, q: [0, 0.13, 0, 0.99] });
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, n, n); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.BLEND);
+    gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    const E = [0, 0.9, 5.4], far = new Float32Array([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 9, 9, 0, 1]); // 不套用影子
+    this.begin(M4.mul(M4.persp(0.5, 1, 1, 20), M4.look(E, [0, 0.1, 0])), E, far);
+    this.list.forEach(i => this.put(i)); gl.bindVertexArray(null);
+    const [c, g] = this.canvas(n, n); g.drawImage(cv, 0, cv.height - n, n, n, 0, 0, n, n);
+    const url = c.toDataURL('image/png'); this.thumbs.set(key, url);
+    return url;
   }
   drawIcon(g, p, x, y, s) { // 商品照片或 emoji
     const im = p.img && this.icons.get(p.img);
@@ -206,7 +248,7 @@ class Renderer {
     }
   }
   look(p) { // 每個商品的貼圖，設定變更後自動重畫
-    const key = [p.id, p.shape, p.color, p.emoji, p.name, p.img.length, p.img.slice(-40)].join('|');
+    const key = [p.id, p.shape, p.color, p.emoji, p.name, p.img.length, p.img.slice(-40), p.team, p.num, p.hair, p.hairColor, p.skin].join('|');
     let e = this.cache.get(p.id);
     if (e && e.key === key) return e;
     if (p.img && !this.icons.has(p.img)) {
@@ -230,6 +272,15 @@ class Renderer {
       g.fillStyle = '#20383b'; g.fillRect(0, 122, 512, 9);
       for (const x of [0, 256, 512]) { g.fillStyle = '#fff'; g.beginPath(); g.ellipse(x, 126, 50, 50, 0, 0, 7); g.fill(); this.drawIcon(g, p, x, 126, 76); }
       e.tex.push(this.texture(c));
+    } else if (p.shape === 'basketball') {
+      const [c, g] = this.canvas(512, 256);
+      g.fillStyle = p.color; g.fillRect(0, 0, 512, 256); g.strokeStyle = '#2a1712'; g.lineWidth = 6;
+      g.beginPath(); g.moveTo(0, 128); g.lineTo(512, 128); for (const x of [0, 128, 256, 384, 512]) { g.moveTo(x, 0); g.lineTo(x, 256); } g.stroke();
+      for (const x of [64, 192, 320, 448]) { g.beginPath(); g.ellipse(x, 128, 34, 84, 0, 0, 7); g.stroke(); }
+      e.tex.push(this.texture(c));
+    } else if (p.shape === 'player') {
+      e.skin = hexRgb(p.skin); e.hair = hexRgb(p.hairColor);
+      e.tex.push(this.texture(this.paintFace(p)), this.texture(this.paintJersey(p, e.rgb)));
     } else {
       const [c, g] = this.canvas(512, 256); // 臉
       g.fillStyle = '#fff6e8'; g.beginPath(); g.ellipse(256, 150, 42, 32, 0, 0, 7); g.fill();
@@ -248,13 +299,67 @@ class Renderer {
     return e;
   }
 
+  paintFace(p) {
+    const [c, g] = this.canvas(512, 256), ink = '#201a1a', h = p.hair;
+    g.lineCap = 'round'; g.strokeStyle = ink;
+    for (const s of [-1, 1]) {
+      const x = 256 + s * 34;
+      if (h === 'coach') { g.fillStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 5; g.beginPath(); g.arc(x, 122, 23, 0, 7); g.fill(); g.stroke(); continue; }
+      g.fillStyle = ink; g.beginPath(); g.ellipse(x, 122, 8, h === 'bangs' ? 8 : 12, 0, 0, 7); g.fill();
+      if (h === 'bangs') { g.lineWidth = 5; g.beginPath(); g.moveTo(x - 13, 115); g.lineTo(x + 13, 115); g.stroke(); } // 冷淡的半閉眼
+      g.fillStyle = '#fff'; g.beginPath(); g.arc(x + 3, 118, 3, 0, 7); g.fill();
+      g.lineWidth = h === 'flat' ? 11 : 7; g.beginPath(); g.moveTo(x - s * 15, h === 'spiky' ? 98 : 102); g.lineTo(x + s * 15, h === 'spiky' ? 98 : 94); g.stroke();
+    }
+    if (h === 'coach') { g.lineWidth = 5; g.beginPath(); g.moveTo(245, 122); g.lineTo(267, 122); g.stroke(); g.fillStyle = '#f4f4f4'; g.beginPath(); g.ellipse(256, 152, 26, 9, 0, 0, 7); g.fill(); }
+    g.lineWidth = 5; g.beginPath();
+    if (h === 'bangs' || h === 'flat') { g.moveTo(244, 160); g.lineTo(268, 160); } else g.arc(256, 150, 15, 0.35, 2.8);
+    g.stroke();
+    return c;
+  }
+  paintJersey(p, rgb) {
+    const [c, g] = this.canvas(512, 256), light = rgb[0] * 0.3 + rgb[1] * 0.6 + rgb[2] * 0.1 > 0.5;
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = light ? '#1c3f94' : '#fff';
+    for (const x of [0, 256, 512]) {
+      if (p.team) { g.font = '900 27px "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif'; g.fillText(p.team, x, 88); }
+      g.font = '900 66px Arial,sans-serif'; g.fillText(p.num, x, 137);
+    }
+    if (p.hair === 'coach') { g.fillStyle = '#8b2332'; g.beginPath(); g.moveTo(247, 70); g.lineTo(265, 70); g.lineTo(270, 150); g.lineTo(256, 168); g.lineTo(242, 150); g.fill(); }
+    return c;
+  }
+  player(part, p, L) {
+    const S = this.sph, sk = L.skin, h = L.hair, wide = p.hair === 'coach' ? 1.2 : 1, white = [0.9, 0.9, 0.9];
+    const pants = p.hair === 'coach' ? L.rgb.map(v => v * 0.8) : L.rgb;
+    part(S, 0, -0.38, 0, 0.42 * wide, 0.42, 0.37 * wide, L.rgb, { tex: L.tex[1] });
+    part(S, 0, -0.64, 0, 0.42 * wide, 0.22, 0.38 * wide, pants);
+    part(S, 0, 0.32, 0.03, 0.54, 0.5, 0.5, sk, { tex: L.tex[0] });
+    part(S, 0, 0.42, -0.07, 0.57, 0.5, 0.53, h);
+    for (const s of [-1, 1]) {
+      part(S, s * 0.55, 0.28, 0.02, 0.09, 0.12, 0.08, sk);
+      part(S, s * 0.47 * wide, -0.33, 0.08, 0.13, 0.29, 0.14, p.hair === 'coach' ? L.rgb : sk);
+      part(S, s * 0.2, -0.8, 0.08, 0.14, 0.17, 0.15, p.hair === 'coach' ? pants : sk);
+      part(S, s * 0.2, -0.92, 0.17, 0.17, 0.1, 0.26, p.hair === 'coach' ? [0.08, 0.06, 0.06] : white);
+    }
+    const tuft = (x, y, z, a, b, c) => part(S, x, y, z, a, b, c, h);
+    if (p.hair === 'bangs') {
+      for (const [x, y, l] of [[-0.36, 0.56, 0.24], [-0.19, 0.62, 0.24], [0, 0.6, 0.27], [0.18, 0.63, 0.22], [0.35, 0.56, 0.25]]) tuft(x, y, 0.44 - Math.abs(x) * 0.35, 0.11, l, 0.09);
+      for (const s of [-1, 1]) tuft(s * 0.51, 0.34, 0.14, 0.08, 0.34, 0.15);
+    } else if (p.hair === 'flat') part(this.box, 0, 0.83, -0.07, 0.84, 0.26, 0.76, h);
+    else if (p.hair === 'curl') {
+      for (let i = 0; i < 9; i++) { const a = i * 0.7; tuft(Math.cos(a) * 0.3, 0.86, Math.sin(a) * 0.26, 0.17, 0.15, 0.17); }
+      tuft(0, 0.96, 0, 0.22, 0.14, 0.22); part(S, 0.63, 0.21, 0.04, 0.035, 0.035, 0.035, [1, 0.9, 0.5], { spec: 0.9 });
+    } else if (p.hair === 'neat') for (const [x, y, a] of [[-0.26, 0.69, 0.17], [-0.02, 0.73, 0.18], [0.24, 0.7, 0.17]]) tuft(x, y, 0.36, a, 0.13, 0.12);
+    else if (p.hair === 'spiky') for (const [x, z, l] of [[-0.38, 0, 0.3], [-0.2, 0.2, 0.38], [0, 0.26, 0.42], [0.2, 0.2, 0.38], [0.38, 0, 0.3], [-0.15, -0.15, 0.42], [0.15, -0.15, 0.42]]) tuft(x, 0.86, z, 0.13, l, 0.13);
+    else if (p.hair === 'pomp') { tuft(0, 0.84, 0.36, 0.34, 0.18, 0.3); tuft(0, 0.8, 0.1, 0.4, 0.2, 0.4); }
+  }
+
   /* ---------- 組場景 ---------- */
   add(m, M, c, o) { this.list.push({ m, M, c, a: 1, glow: 0, spec: 0.12, tex: null, cast: false, ...o }); }
   prize(b) {
     const L = this.look(b.p), T = M4.tr(b.x, b.y, b.z, b.q), r = b.r;
     const part = (mesh, x, y, z, sx, sy, sz, c, o) => this.add(mesh, M4.mul(T, M4.ts(x * r, y * r, z * r, sx * r, sy * r, sz * r)), c, { cast: true, spec: 0.04, ...o });
     if (b.p.shape === 'box') return part(this.box, 0, 0, 0, 1.55, 1.55, 1.55, L.rgb, { tex: L.tex[0], spec: 0.2 });
-    if (b.p.shape === 'ball') return part(this.sph, 0, 0, 0, 1, 1, 1, L.rgb, { tex: L.tex[0], spec: 0.6 });
+    if (b.p.shape === 'player') return this.player(part, b.p, L);
+    if (b.p.shape === 'ball' || b.p.shape === 'basketball') return part(this.sph, 0, 0, 0, 1, 1, 1, L.rgb, { tex: L.tex[0], spec: 0.6 });
     const c = L.rgb, d = c.map(v => v * 0.72), light = [0.95, 0.85, 0.72], S = this.sph;
     part(S, 0, -0.38, 0, 0.6, 0.58, 0.54, c, { tex: L.tex[1] });
     part(S, 0, 0.36, 0.04, 0.6, 0.53, 0.54, c, { tex: L.tex[0] });
@@ -274,7 +379,7 @@ class Renderer {
   cabinet(m, time) {
     const { W, D, TOP } = CAB, B = this.box, c = CHUTE;
     const box = (x0, x1, y0, y1, z0, z1, col, o) => this.add(B, M4.ts((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, x1 - x0, y1 - y0, z1 - z0), col, o);
-    const yel = hexRgb('#ffc933'), red = hexRgb('#ff5a4a'), ink = hexRgb('#12363b'), cream = hexRgb('#fff6e0'), steel = [0.55, 0.6, 0.62];
+    const yel = hexRgb(this.theme.body), red = hexRgb(this.theme.trim), ink = hexRgb('#12363b'), cream = hexRgb('#fff6e0'), steel = [0.55, 0.6, 0.62];
     // 地板（洞口處留空）
     box(c.x1, W, -0.5, 0, -D, D, cream, { tex: this.floorTex });
     box(-W, c.x1, -0.5, 0, -D, c.z0, cream, { tex: this.floorTex });
@@ -315,6 +420,19 @@ class Renderer {
       this.add(this.sph, M4.ts(...t, 0.1 * s, 0.075 * s, 0.1 * s), hexRgb('#ffc933'), o);
     }
   }
+  begin(V, E, S) {
+    const gl = this.gl, P = this.main; gl.useProgram(P.p);
+    gl.uniformMatrix4fv(P.u.V, false, V); gl.uniformMatrix4fv(P.u.S, false, S); gl.uniform3fv(P.u.E, E);
+    gl.uniform1i(P.u.tex, 0); gl.uniform1i(P.u.sh, 1);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.shTex); gl.activeTexture(gl.TEXTURE0);
+  }
+  put(i) {
+    const gl = this.gl, P = this.main;
+    gl.uniformMatrix4fv(P.u.M, false, i.M); gl.uniform4f(P.u.C, i.c[0], i.c[1], i.c[2], i.a);
+    gl.uniform1f(P.u.glow, i.glow); gl.uniform1f(P.u.spec, i.spec); gl.uniform1f(P.u.useTex, i.tex ? 1 : 0);
+    gl.bindTexture(gl.TEXTURE_2D, i.tex || this.wall);
+    gl.bindVertexArray(i.m.vao); gl.drawElements(gl.TRIANGLES, i.m.n, gl.UNSIGNED_SHORT, 0);
+  }
   draw(m, time, dt) {
     if (this.lost) return;
     const gl = this.gl, cv = this.cv;
@@ -339,16 +457,8 @@ class Renderer {
     const dist = Math.max(5.25 / half, wide / (half * asp)) + 2.6 * Math.cos(this.az) + 3 * Math.abs(Math.sin(this.az));
     const cy = 2.75, E = [Math.sin(this.az) * Math.cos(this.pitch) * dist, cy + Math.sin(this.pitch) * dist, Math.cos(this.az) * Math.cos(this.pitch) * dist];
     const V = M4.mul(M4.persp(fov, asp, 1, 90), M4.look(E, [0, cy, 0]));
-    P = this.main; gl.useProgram(P.p);
-    gl.uniformMatrix4fv(P.u.V, false, V); gl.uniformMatrix4fv(P.u.S, false, this.S); gl.uniform3fv(P.u.E, E);
-    gl.uniform1i(P.u.tex, 0); gl.uniform1i(P.u.sh, 1);
-    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.shTex); gl.activeTexture(gl.TEXTURE0);
-    const put = i => {
-      gl.uniformMatrix4fv(P.u.M, false, i.M); gl.uniform4f(P.u.C, i.c[0], i.c[1], i.c[2], i.a);
-      gl.uniform1f(P.u.glow, i.glow); gl.uniform1f(P.u.spec, i.spec); gl.uniform1f(P.u.useTex, i.tex ? 1 : 0);
-      gl.bindTexture(gl.TEXTURE_2D, i.tex || this.wall);
-      gl.bindVertexArray(i.m.vao); gl.drawElements(gl.TRIANGLES, i.m.n, gl.UNSIGNED_SHORT, 0);
-    };
+    this.begin(V, E, this.S);
+    const put = i => this.put(i);
     this.list.forEach(put);
     // 透明：洞口擋板與玻璃
     gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
