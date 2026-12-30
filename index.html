@@ -20,6 +20,7 @@
     <canvas id="cv" aria-label="夾娃娃機畫面，左右拖曳可轉動視角"></canvas>
     <div id="topbar">
       <button id="btnBag" class="chip">戰利品 <b id="bagN">0</b></button>
+      <button id="btnSwap" class="chip">換機台 <b id="swapN">1/2</b></button>
       <button id="btnAdmin" class="chip">管理</button>
     </div>
     <div id="views" role="group" aria-label="視角">
@@ -66,7 +67,7 @@
 </dialog>
 
 <dialog id="dlgAdmin">
-  <header><h2>機台管理</h2><button class="primary" id="adminDone">完成</button></header>
+  <header><h2>管理：<span id="adminTitle"></span></h2><button class="primary" id="adminDone">完成</button></header>
   <nav id="tabs" role="tablist"></nav>
   <div id="adminBody"></div>
 </dialog>
