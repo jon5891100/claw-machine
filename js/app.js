@@ -27,7 +27,10 @@ const App = {
   useMachine(i) { // 每台各自保留台面、參數、保底與統計；代幣和戰利品共用
     const d = this.data, fresh = !this.ms[i];
     d.cur = i;
-    if (fresh) this.ms[i] = new Machine(d.settings, d.products, { getMiss: () => d.miss, event: (n, x) => this.on(n, x) });
+    if (fresh) this.ms[i] = new Machine(d.settings, d.products, {
+      getMiss: () => d.miss, event: (n, x) => this.on(n, x),
+      want: prizes => Dex.want(d.machines[i], prizes), weight: p => Dex.weight(d.machines[i], p),
+    });
     this.m = this.ms[i];
     document.body.dataset.machine = d.now.id;
     this.r.setTheme(THEMES[d.now.id]);
@@ -45,7 +48,7 @@ const App = {
   },
   applySettings(refill) {
     const s = this.data.settings, m = this.m;
-    m.s = s; m.products = this.data.products; m.buildBoxes();
+    m.s = s; m.products = Dex.available(this.data.now); m.buildBoxes();
     Sfx.on = s.sound; document.title = s.name; this.r.setName(s.name);
     if (refill) m.fill();
     this.hud();
@@ -69,19 +72,56 @@ const App = {
       if (!this.data.settings.infinite) { const p = this.data.products.find(x => x.id === d.id); if (p) p.stock = Math.max(0, p.stock - 1); }
       this.data.bag.unshift({ id: d.id, name: d.name, emoji: d.emoji, color: d.color }); this.data.bag.length = Math.min(200, this.data.bag.length);
       this.save(); this.hud(); Sfx.win(); if (navigator.vibrate) navigator.vibrate([60, 40, 120]);
-      this.wins.push(d); setTimeout(() => this.showWin(), 150);
+      this.wins.push(...this.collect(d)); setTimeout(() => this.showWin(), 150);
     } else if (n === 'end') {
       if (!d.won) { this.data.miss++; this.toast(this.pityReady() ? '下一局保底' : '差一點，再試一次'); }
+      if (this.newStage) { this.newStage = false; this.applySettings(true); } // 新角色登場，重新鋪滿台面
       if (!this.m.prizes.length) this.toast('台面沒有商品了，請管理者補貨');
       this.save(); this.hud();
     }
   },
   pityReady() { const s = this.data.settings; return s.pity && this.data.miss >= s.pityCount - 1; },
+  collect(p) { // 登錄圖鑑，回傳要依序跳出的訊息
+    const m = this.data.now, st = Dex.stageOf(m, p.id), all = Dex.stages(m), item = { p, eye: '夾到了', sub: '' };
+    if (!st || m.found[p.id]) return [item];
+    const was = all.filter(s => Dex.unlocked(m, s));
+    m.found[p.id] = true; this.save();
+    item.eye = st.secret ? '隱藏角色' : '新角色';
+    item.sub = `${st.name} ${Dex.caught(m, st)}/${st.ids.length}`;
+    const out = [item], fresh = all.filter(s => Dex.unlocked(m, s) && !was.includes(s));
+    for (const s of fresh) out.push({ stage: s, eye: '解鎖新角色', sub: s.hideName ? '傳說中的金色娃娃出現了' : '已經出現在台面上' });
+    if (fresh.length) this.newStage = true;
+    if (all.every(s => Dex.done(m, s))) out.push({ stage: st, eye: '圖鑑全部完成', name: '恭喜全制霸', sub: `${all.reduce((n, s) => n + Dex.caught(m, s), 0)} 個角色都抓到了` });
+    return out;
+  },
   showWin() {
     if ($('#dlgWin').open || !this.wins.length) return;
-    const p = this.wins.shift();
-    $('#winPic').replaceWith(Object.assign(picOf(p), { id: 'winPic' }));
-    $('#winName').textContent = p.name; $('#dlgWin').showModal(); this.confetti();
+    const w = this.wins.shift(), m = this.data.now;
+    const pic = w.p ? picOf(w.p) : el('div', { className: 'team' }, ...w.stage.ids.map(id => m.products.find(p => p.id === id)).filter(Boolean).map(picOf));
+    pic.id = 'winPic'; $('#winPic').replaceWith(pic);
+    $('#winEye').textContent = w.eye; $('#winSub').textContent = w.sub; $('#winSub').hidden = !w.sub;
+    $('#winName').textContent = w.p ? w.p.name : w.name || w.stage.name;
+    if (w.stage) Sfx.win();
+    $('#dlgWin').showModal(); this.confetti();
+  },
+  openDex() {
+    const m = this.data.now, all = Dex.stages(m);
+    $('#dexList').replaceChildren(...all.map(st => {
+      const open = Dex.unlocked(m, st), n = Dex.caught(m, st), hide = st.hideName && !open;
+      const need = st.need.map(id => all.find(s => s.id === id).name).join('、');
+      return el('section', { className: open ? '' : 'locked' },
+        el('h3', {}, hide ? '？？？' : st.name, el('b', {}, open ? `${n}/${st.ids.length}` : '未解鎖')),
+        open ? null : el('p', { className: 'note' }, hide ? '抓齊所有角色後揭曉' : `抓齊「${need}」後解鎖`),
+        el('div', { className: 'grid' }, ...st.ids.map(id => {
+          const p = m.products.find(x => x.id === id), got = m.found[id];
+          if (!p && !got) return null;
+          const show = got || (open && !st.secret);
+          const pic = p && !hide ? picOf(p) : el('div', { className: 'pic' }, '？');
+          if (!got) pic.classList.add('shade');
+          return el('div', {}, pic, show && p ? p.name : '？？？');
+        })));
+    }));
+    $('#dlgDex').showModal();
   },
   confetti() {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -173,6 +213,7 @@ const App = {
       $('#bagList').replaceChildren(...(l.length ? l : [el('p', { className: 'empty' }, '還沒有戰利品，夾到的商品會收在這裡。')]));
       $('#dlgBag').showModal();
     };
+    $('#btnDex').onclick = () => this.openDex();
     $('#btnSwap').onclick = () => this.switchMachine();
     $('#btnAdmin').onclick = () => {
       if (this.m.phase !== 'idle') { this.toast('請等這一局結束'); return; }
@@ -195,6 +236,9 @@ const App = {
     const d = this.data, s = d.settings, ph = this.m.phase;
     $('#coins').textContent = s.free ? '免費' : d.coins;
     $('#bagN').textContent = d.bag.length;
+    const st = Dex.stages(d.now);
+    document.body.classList.toggle('hasDex', st.length > 0);
+    $('#dexN').textContent = `${st.reduce((n, x) => n + Dex.caught(d.now, x), 0)}/${st.reduce((n, x) => n + x.ids.length, 0)}`;
     $('#swapN').textContent = (d.cur + 1) + '/' + d.machines.length;
     $('#pityBox').hidden = !(s.pity && s.pityShow);
     $('#pity').textContent = this.pityReady() ? '啟動' : `${d.miss + 1}/${s.pityCount}`;

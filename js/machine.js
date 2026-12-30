@@ -57,9 +57,12 @@ class Machine {
 
   /* ---------- 商品 ---------- */
   pickProduct() {
+    const first = this.h.want && this.h.want(this.prizes); // 圖鑑優先補的角色
+    if (first) return first;
     const w = this.products.map(p => {
-      if (this.s.infinite) return p.stock;
-      return Math.max(0, p.stock - this.prizes.filter(q => q.p.id === p.id).length);
+      const k = this.h.weight ? this.h.weight(p) : 1;
+      if (this.s.infinite) return p.stock * k;
+      return Math.max(0, p.stock - this.prizes.filter(q => q.p.id === p.id).length) * k;
     });
     let r = Math.random() * w.reduce((a, b) => a + b, 0);
     for (let i = 0; i < w.length; i++) { if (w[i] > 0 && (r -= w[i]) <= 0) return this.products[i]; }

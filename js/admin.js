@@ -109,9 +109,13 @@ const Admin = {
     if (!list.length) b.append(el('p', { className: 'empty' }, '還沒有商品，先新增一個吧。'));
     for (const p of list) {
       b.append(el('button', { type: 'button', className: 'prod', onclick: () => this.edit(p) }, picOf(p),
-        el('span', {}, p.name, el('small', {}, `${SHAPES.find(s => s[0] === p.shape)[1]}・重量 ${p.weight.toFixed(1)}・數量 ${p.stock}`)), '編輯'));
+        el('span', {}, p.name, el('small', {}, `${SHAPES.find(s => s[0] === p.shape)[1]}・重量 ${p.weight.toFixed(1)}・數量 ${p.stock}`, this.tag(p))), '編輯'));
     }
     b.append(el('button', { type: 'button', className: 'primary', textContent: '新增商品', onclick: () => this.edit(null) }));
+  },
+  tag(p) {
+    const m = this.app.data.now, st = Dex.stageOf(m, p.id);
+    return st ? `・${st.name}${Dex.unlocked(m, st) ? '' : '（未解鎖）'}` : '';
   },
   edit(orig) {
     const p = orig ? { ...orig } : cleanProduct({ id: 'p' + Date.now().toString(36), name: '新商品', emoji: '🎁', stock: 3 });
@@ -132,7 +136,10 @@ const Admin = {
     const skin = el('input', { type: 'color', value: p.skin, oninput: e => { p.skin = e.target.value; showPic(); } });
     const team = el('input', { type: 'text', maxLength: 4, value: p.team, oninput: e => { p.team = e.target.value.trim(); showPic(); } });
     const numb = el('input', { type: 'text', inputMode: 'numeric', maxLength: 2, value: p.num, oninput: e => { p.num = e.target.value.replace(/\D/g, ''); showPic(); } });
+    const pick = (k, list) => { const i = el('select', { onchange: e => { p[k] = e.target.value; showPic(); } }, ...list.map(s => el('option', { value: s[0] }, s[1]))); i.value = p[k]; return i; };
+    const gold = el('input', { type: 'checkbox', className: 'sw', checked: p.gold, onchange: e => { p.gold = e.target.checked; showPic(); } });
     const extra = el('div', {}, el('div', { className: 'two' }, fld('髮型', hair), fld('髮色', hairColor)),
+      el('div', { className: 'two' }, fld('表情', pick('face', FACES)), fld('服裝', pick('outfit', OUTFITS))), fld('金色特別版', gold),
       el('div', { className: 'two' }, fld('球衣文字', team), fld('背號', numb)), fld('膚色', skin));
     const showExtra = () => { extra.hidden = p.shape !== 'player'; };
     showExtra();
@@ -181,7 +188,7 @@ const Admin = {
       const id = ++this.sim;
       if (!this.app.data.products.some(p => p.stock > 0)) { out.textContent = '沒有可用的商品，請先新增商品或補庫存。'; return; }
       btn.disabled = true;
-      const r = await simulate(this.app.data.settings, this.app.data.products, 100, (i, n) => { out.textContent = `模擬中 ${i} / ${n} 局`; return this.sim === id; });
+      const r = await simulate(this.app.data.settings, Dex.available(this.app.data.now), 100, (i, n) => { out.textContent = `模擬中 ${i} / ${n} 局`; return this.sim === id; });
       btn.disabled = false;
       if (r.cancelled) return;
       out.replaceChildren(el('strong', {}, `中獎率約 ${Math.round(r.wins / r.rounds * 100)}%`),
@@ -195,6 +202,14 @@ const Admin = {
     b.append(el('h3', {}, '各商品夾出數量'));
     const rows = Object.values(st.by).sort((x, y) => y.n - x.n);
     b.append(rows.length ? el('table', {}, el('tbody', {}, ...rows.map(r => tr(r.name, r.n)))) : el('p', { className: 'note' }, '還沒有商品被夾出。'));
+    const m = this.app.data.now;
+    if (Dex.stages(m).length) {
+      b.append(el('h3', {}, '圖鑑與解鎖'), el('table', {}, el('tbody', {}, ...Dex.stages(m).map(s => tr(s.name + (Dex.unlocked(m, s) ? '' : '（未解鎖）'), `${Dex.caught(m, s)}/${s.ids.length}`)))),
+        el('div', { className: 'set' }, el('div', { className: 'hd' }, el('label', { htmlFor: 'unlockAll' }, '直接解鎖全部角色'),
+          el('input', { type: 'checkbox', className: 'sw', id: 'unlockAll', checked: m.unlockAll, onchange: e => { m.unlockAll = e.target.checked; this.dirty = true; this.save(); this.render(); } })),
+        el('p', { className: 'note' }, '開啟後不看進度，所有角色都會出現；關閉就回到依序解鎖。')),
+        el('div', { className: 'row', style: 'margin-top:10px' }, twoTap(el('button', { type: 'button', className: 'warn', textContent: '圖鑑進度歸零' }), () => { m.found = {}; this.dirty = true; this.save(); this.render(); })));
+    }
     b.append(el('div', { className: 'row', style: 'margin-top:18px' }, twoTap(el('button', { type: 'button', className: 'warn', textContent: '清除這台統計與全部戰利品' }), () => {
       this.app.data.stats = { plays: 0, wins: 0, spent: 0, by: {} }; this.app.data.bag = []; this.save(); this.app.hud(); this.render();
     })));
@@ -208,6 +223,9 @@ const Admin = {
         const pin = this.app.data.settings.pin;
         this.app.data.settings = Object.assign(cleanSettings(d.settings), { pin });
         this.app.data.products = d.products.map(cleanProduct);
+        const m = this.app.data.now, def = MACHINES[this.app.data.cur];
+        if ((d.rev || 1) < (def.rev || 1)) m.products.push(...def.products.filter(p => p.rev && !m.products.some(x => x.id === p.id)).map(cleanProduct)); // 舊備份補上新角色
+        if (d.found && typeof d.found === 'object') { m.found = {}; for (const s of Dex.stages(m)) for (const id of s.ids) if (d.found[id] === true) m.found[id] = true; }
         this.dirty = true; this.save(); msg.textContent = ''; this.app.toast('已匯入設定與商品');
       } catch (e) { msg.textContent = '這不是夾娃娃機的備份檔，沒有變更任何設定。'; }
       file.value = '';
@@ -215,7 +233,7 @@ const Admin = {
     b.append(el('h3', {}, '備份與搬移'), el('p', { className: 'note' }, `目前是「${this.app.data.settings.name}」。匯出和匯入都只針對這一台機台，匯入會覆蓋它的商品與參數。設定只存在這台裝置的瀏覽器裡，備份檔不含管理密碼。`), file,
       el('div', { className: 'row' }, el('button', { type: 'button', textContent: '匯出設定與商品', onclick: () => {
         const settings = { ...this.app.data.settings }; delete settings.pin;
-        const u = URL.createObjectURL(new Blob([JSON.stringify({ settings, products: this.app.data.products }, null, 1)], { type: 'application/json' }));
+        const u = URL.createObjectURL(new Blob([JSON.stringify({ settings, products: this.app.data.products, found: this.app.data.now.found, rev: this.app.data.now.rev }, null, 1)], { type: 'application/json' }));
         el('a', { href: u, download: `夾娃娃機設定_${this.app.data.settings.name.replace(/[\\/:*?"<>|]/g, '')}.json` }).click(); setTimeout(() => URL.revokeObjectURL(u), 5000);
       } }), el('button', { type: 'button', textContent: '匯入', onclick: () => file.click() })), msg,
       el('h3', {}, '還原'), el('div', { className: 'row' }, twoTap(el('button', { type: 'button', className: 'warn', textContent: '參數還原預設值（保留商品）' }), () => {

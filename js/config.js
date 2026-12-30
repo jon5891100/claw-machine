@@ -71,7 +71,10 @@ const PRESETS = {
 };
 
 const SHAPES = [['bear', '小熊玩偶'], ['bunny', '兔子玩偶'], ['ball', '圓球'], ['box', '方盒'], ['player', '球員娃娃'], ['basketball', '籃球']];
-const HAIRS = [['buzz', '平頭'], ['pomp', '飛機頭'], ['bangs', '長瀏海'], ['neat', '短髮'], ['curl', '捲髮'], ['flat', '方頭'], ['spiky', '朝天頭'], ['coach', '白髮眼鏡']];
+const HAIRS = [['buzz', '平頭'], ['pomp', '飛機頭'], ['bangs', '長瀏海'], ['neat', '短髮'], ['curl', '捲髮'], ['flat', '方頭'], ['spiky', '朝天頭'], ['coach', '白髮眼鏡'],
+  ['bob', '妹妹頭'], ['wavy', '長捲髮'], ['slick', '後梳頭'], ['shaved', '三分頭'], ['band', '長髮髮帶']];
+const FACES = [['smile', '微笑'], ['cool', '冷酷'], ['strict', '嚴肅'], ['sleepy', '瞇眼'], ['glasses', '眼鏡'], ['beard', '小鬍子'], ['lady', '大眼'], ['coach', '圓眼鏡鬍子']];
+const OUTFITS = [['jersey', '球衣'], ['suit', '西裝'], ['gakuran', '學生服'], ['sailor', '制服裙'], ['tshirt', 'T 恤']];
 
 const DEFAULT_PRODUCTS = [
   { id: 'p1', name: '奶茶小熊', shape: 'bear', color: '#c98d5a', emoji: '🧋', img: '', size: 58, weight: 1.0, stock: 6 },
@@ -93,16 +96,88 @@ const SLAM_PRODUCTS = [
   { id: 's8', name: '籃球', shape: 'basketball', color: '#d9702b', emoji: '🏀', size: 50, weight: 0.8, stock: 4 },
 ];
 
+// 第二版新增的隱藏角色與各隊（rev: 2 讓舊存檔只補進這些新角色）
+const mk = (id, name, team, num, color, hair, hairColor, face, size, weight, extra) =>
+  ({ id, name, shape: 'player', team, num, color, hair, hairColor, face, skin: '#f3c9a0', emoji: '🏀', size, weight, stock: 3, rev: 2, ...extra });
+const TAN = { skin: '#c98f60' }, BLUE = '#f4f6fa', GREEN = '#1f7a4d', PURPLE = '#5b3a91', BLACK = '#1f2026', DARK = '#1c1f2b';
+const uniform = { outfit: 'gakuran', stock: 1 };
+SLAM_PRODUCTS.push(
+  mk('h1', '赤木晴子', '', '', '#f4f6fa', 'bob', '#7a4a2c', 'lady', 53, 0.8, { outfit: 'sailor', stock: 1 }),
+  mk('h2', '彩子', '湘北', '', '#e8475b', 'wavy', '#2a1c1a', 'lady', 55, 0.8, { outfit: 'tshirt', stock: 1 }),
+  mk('h3', '水戶洋平', '', '', BLACK, 'slick', '#17171c', 'smile', 56, 0.9, uniform),
+  mk('h4', '高宮望', '', '', BLACK, 'pomp', '#2a2422', 'glasses', 64, 1.3, { ...uniform, wide: true }),
+  mk('h5', '大楠雄二', '', '', BLACK, 'pomp', '#e0b045', 'strict', 57, 0.9, uniform),
+  mk('h6', '野間忠一郎', '', '', BLACK, 'pomp', '#17171c', 'beard', 57, 0.9, uniform),
+  mk('r1', '魚住純', '陵南', '4', BLUE, 'flat', DARK, 'strict', 70, 1.5, TAN),
+  mk('r2', '福田吉兆', '陵南', '13', BLUE, 'curl', DARK, 'cool', 58, 1.0),
+  mk('r3', '越野宏明', '陵南', '6', BLUE, 'neat', '#3a2a22', 'strict', 55, 0.9),
+  mk('r4', '植草智之', '陵南', '8', BLUE, 'neat', '#17171c', 'sleepy', 54, 0.9),
+  mk('y1', '藤真健司', '翔陽', '4', GREEN, 'bangs', '#a86f3c', 'smile', 57, 0.9),
+  mk('y2', '花形透', '翔陽', '5', GREEN, 'neat', '#17171c', 'glasses', 66, 1.2),
+  mk('y3', '長谷川一志', '翔陽', '6', GREEN, 'flat', '#2b2420', 'cool', 60, 1.0),
+  mk('y4', '永野滿', '翔陽', '7', GREEN, 'buzz', '#2b2420', 'strict', 61, 1.0),
+  mk('y5', '高野昭一', '翔陽', '8', GREEN, 'pomp', '#2b2420', 'sleepy', 61, 1.0),
+  mk('k1', '牧紳一', '海南', '4', PURPLE, 'slick', '#5a3a26', 'strict', 61, 1.2, TAN),
+  mk('k2', '清田信長', '海南', '10', PURPLE, 'band', '#2b2028', 'smile', 57, 0.9),
+  mk('k3', '神宗一郎', '海南', '6', PURPLE, 'neat', '#17171c', 'lady', 59, 0.9),
+  mk('k4', '高砂一馬', '海南', '5', PURPLE, 'buzz', '#2a2422', 'cool', 63, 1.2),
+  mk('k5', '武藤正', '海南', '9', PURPLE, 'spiky', '#3a2a22', 'sleepy', 60, 1.0),
+  mk('n1', '深津一成', '山王', '4', BLACK, 'shaved', '#2a2422', 'sleepy', 58, 1.1),
+  mk('n2', '河田雅史', '山王', '7', BLACK, 'shaved', '#17171c', 'strict', 67, 1.5, { wide: true }),
+  mk('n3', '澤北榮治', '山王', '9', BLACK, 'shaved', '#17171c', 'smile', 59, 1.0),
+  mk('n4', '野邊將廣', '山王', '5', BLACK, 'shaved', '#3a2a22', 'cool', 66, 1.3),
+  mk('n5', '松本稔', '山王', '6', BLACK, 'shaved', '#2a2422', 'smile', 59, 1.0),
+  mk('n6', '堂本五郎教練', '', '', '#4a5568', 'slick', '#5a3a26', 'smile', 60, 1.0, { outfit: 'suit', stock: 2 }),
+  mk('g1', '金色櫻木花道', '湘北', '10', '#e8a81c', 'buzz', '#c07a08', 'smile', 60, 1.0, { gold: true, stock: 1 }),
+  mk('g2', '金色流川楓', '湘北', '11', '#e8a81c', 'bangs', '#c07a08', 'cool', 59, 1.0, { gold: true, stock: 1 }),
+);
+// 解鎖順序。need：要先抓齊哪些組；show：台面上最多同時放幾個還沒抓到的
+const SLAM_STAGES = [
+  { id: 'shohoku', name: '湘北先發', ids: ['s1', 's2', 's3', 's4', 's5'], need: [], show: 5 },
+  { id: 'hidden', name: '湘北隱藏角色', ids: ['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 's7'], need: [], show: 2, secret: true },
+  { id: 'ryonan', name: '陵南先發', ids: ['s6', 'r1', 'r2', 'r3', 'r4'], need: ['hidden'], show: 5 },
+  { id: 'shoyo', name: '翔陽先發', ids: ['y1', 'y2', 'y3', 'y4', 'y5'], need: ['ryonan'], show: 5 },
+  { id: 'kainan', name: '海南大附屬先發', ids: ['k1', 'k2', 'k3', 'k4', 'k5'], need: ['shoyo'], show: 5 },
+  { id: 'sannoh', name: '山王工業先發與教練', ids: ['n1', 'n2', 'n3', 'n4', 'n5', 'n6'], need: ['shohoku', 'kainan'], show: 4 },
+  { id: 'gold', name: '最終彩蛋', ids: ['g1', 'g2'], need: ['sannoh'], show: 1, secret: true, hideName: true },
+];
+
 // 內建機台；要再加一台時，在這裡加一筆並在 style.css 補上同名的面板配色
 const MACHINES = [
   { id: 'classic', name: '夾夾樂', products: DEFAULT_PRODUCTS, set: {} },
-  { id: 'slam', name: '灌籃高手', products: SLAM_PRODUCTS, set: { fieldCount: 22 } },
+  { id: 'slam', name: '灌籃高手', products: SLAM_PRODUCTS, set: { fieldCount: 22 }, stages: SLAM_STAGES, rev: 2 },
 ];
 const THEMES = {
   classic: { body: '#ffc933', trim: '#ff5a4a', wall: 'rays', floor: 'check' },
   slam: { body: '#b81d2b', trim: '#1f1a1a', wall: 'gym', floor: 'wood' },
 };
-const GLOBAL_KEYS = ['pin', 'sound', 'coins', 'autoCoins']; // 所有機台共用的設定
+/* 圖鑑與解鎖：m 是存檔裡的一台機台 */
+const Dex = {
+  stages(m) { return MACHINES.find(x => x.id === m.id).stages || []; },
+  stageOf(m, id) { return this.stages(m).find(s => s.ids.includes(id)); },
+  // 被管理者刪除或數量設 0 的角色抓不到，不列入條件，避免永遠卡關
+  need(m, st) { return st.ids.filter(id => m.found[id] || m.products.some(p => p.id === id && p.stock > 0)); },
+  caught(m, st) { return st.ids.filter(id => m.found[id]).length; },
+  unlocked(m, st) { return m.unlockAll || st.need.every(id => this.done(m, this.stages(m).find(s => s.id === id))); },
+  done(m, st) { return this.unlocked(m, st) && this.need(m, st).every(id => m.found[id]); },
+  available(m) { return m.products.filter(p => { const st = this.stageOf(m, p.id); return !st || this.unlocked(m, st); }); },
+  // 台面上該優先補哪一個還沒抓到的角色
+  want(m, prizes) {
+    const on = new Set(prizes.map(b => b.p.id));
+    for (const st of this.stages(m)) {
+      if (!this.unlocked(m, st)) continue;
+      const miss = this.need(m, st).filter(id => !m.found[id]), n = miss.filter(id => on.has(id)).length;
+      const rest = miss.filter(id => !on.has(id));
+      if (n < st.show && rest.length) return m.products.find(p => p.id === rest[Math.floor(Math.random() * rest.length)]);
+    }
+    return null;
+  },
+  weight(m, p) { // 抓過的少出現一點；祕密角色只靠 want 放上台面
+    const st = this.stageOf(m, p.id);
+    return !st ? 1 : m.found[p.id] ? 0.5 : st.secret ? 0 : 1;
+  },
+};
+const GLOBAL_KEYS =['pin', 'sound', 'coins', 'autoCoins']; // 所有機台共用的設定
 
 function eachSetting(fn) {
   for (const tab of SETTING_TABS) for (const g of tab.groups) for (const s of g.items) fn(s);
@@ -142,6 +217,9 @@ function cleanProduct(p, i) {
     num: String(p.num === undefined || p.num === null ? '' : p.num).replace(/\D/g, '').slice(0, 2),
     hair: HAIRS.some(h => h[0] === p.hair) ? p.hair : 'neat',
     hairColor: /^#[0-9a-f]{6}$/i.test(p.hairColor) ? p.hairColor : '#20232e',
+    face: FACES.some(f => f[0] === p.face) ? p.face : ({ bangs: 'cool', flat: 'strict', coach: 'coach' })[p.hair] || 'smile',
+    outfit: OUTFITS.some(o => o[0] === p.outfit) ? p.outfit : p.hair === 'coach' ? 'suit' : 'jersey',
+    gold: p.gold === true, wide: p.wide === true || p.hair === 'coach',
     skin: /^#[0-9a-f]{6}$/i.test(p.skin) ? p.skin : '#f3c9a0',
     emoji: String(p.emoji || '').slice(0, 12),
     img: /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(p.img || '') ? p.img : '',
@@ -159,11 +237,16 @@ const Store = {
     // 舊版只有一台機台：原有的商品、參數、統計整組搬到第一台
     const saved = Array.isArray(d.machines) ? d.machines : (d.settings || d.products) ? [{ ...d, id: 'classic' }] : [];
     const machines = MACHINES.map(def => {
-      const m = saved.find(x => x && x.id === def.id) || {}, st = m.stats || {};
+      const m = saved.find(x => x && x.id === def.id) || {}, st = m.stats || {}, found = {};
+      let list = Array.isArray(m.products) ? m.products : def.products;
+      if (list !== def.products && (m.rev || 1) < (def.rev || 1)) list = list.concat(def.products.filter(p => p.rev && !list.some(x => x.id === p.id)));
+      // 圖鑑：沿用已存的；舊存檔則從夾出紀錄與戰利品補登
+      const had = m.found ? Object.keys(m.found) : [...Object.keys(st.by || {}), ...(Array.isArray(d.bag) ? d.bag.map(b => b.id) : [])];
+      for (const s of def.stages || []) for (const id of s.ids) if (had.includes(id)) found[id] = true;
       return {
         id: def.id,
         settings: cleanSettings(m.settings || { ...def.set, name: def.name }),
-        products: (Array.isArray(m.products) ? m.products : def.products).map(cleanProduct),
+        products: list.map(cleanProduct), found, unlockAll: m.unlockAll === true, rev: def.rev || 1,
         miss: Number.isFinite(m.miss) ? m.miss : 0,
         stats: { plays: +st.plays || 0, wins: +st.wins || 0, spent: +st.spent || 0, by: (st.by && typeof st.by === 'object') ? st.by : {} },
       };

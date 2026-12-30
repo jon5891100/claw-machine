@@ -248,7 +248,7 @@ class Renderer {
     }
   }
   look(p) { // 每個商品的貼圖，設定變更後自動重畫
-    const key = [p.id, p.shape, p.color, p.emoji, p.name, p.img.length, p.img.slice(-40), p.team, p.num, p.hair, p.hairColor, p.skin].join('|');
+    const key = [p.id, p.shape, p.color, p.emoji, p.name, p.img.length, p.img.slice(-40), p.team, p.num, p.hair, p.hairColor, p.skin, p.face, p.outfit, p.gold, p.wide].join('|');
     let e = this.cache.get(p.id);
     if (e && e.key === key) return e;
     if (p.img && !this.icons.has(p.img)) {
@@ -279,7 +279,7 @@ class Renderer {
       for (const x of [64, 192, 320, 448]) { g.beginPath(); g.ellipse(x, 128, 34, 84, 0, 0, 7); g.stroke(); }
       e.tex.push(this.texture(c));
     } else if (p.shape === 'player') {
-      e.skin = hexRgb(p.skin); e.hair = hexRgb(p.hairColor);
+      e.skin = p.gold ? [1, 0.68, 0.2] : hexRgb(p.skin); e.hair = hexRgb(p.hairColor);
       e.tex.push(this.texture(this.paintFace(p)), this.texture(this.paintJersey(p, e.rgb)));
     } else {
       const [c, g] = this.canvas(512, 256); // 臉
@@ -300,44 +300,68 @@ class Renderer {
   }
 
   paintFace(p) {
-    const [c, g] = this.canvas(512, 256), ink = '#201a1a', h = p.hair;
+    const [c, g] = this.canvas(512, 256), ink = '#201a1a', f = p.face;
     g.lineCap = 'round'; g.strokeStyle = ink;
+    const line = (a, b, x, y, w) => { g.lineWidth = w; g.beginPath(); g.moveTo(a, b); g.lineTo(x, y); g.stroke(); };
     for (const s of [-1, 1]) {
       const x = 256 + s * 34;
-      if (h === 'coach') { g.fillStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 5; g.beginPath(); g.arc(x, 122, 23, 0, 7); g.fill(); g.stroke(); continue; }
-      g.fillStyle = ink; g.beginPath(); g.ellipse(x, 122, 8, h === 'bangs' ? 8 : 12, 0, 0, 7); g.fill();
-      if (h === 'bangs') { g.lineWidth = 5; g.beginPath(); g.moveTo(x - 13, 115); g.lineTo(x + 13, 115); g.stroke(); } // 冷淡的半閉眼
-      g.fillStyle = '#fff'; g.beginPath(); g.arc(x + 3, 118, 3, 0, 7); g.fill();
-      g.lineWidth = h === 'flat' ? 11 : 7; g.beginPath(); g.moveTo(x - s * 15, h === 'spiky' ? 98 : 102); g.lineTo(x + s * 15, h === 'spiky' ? 98 : 94); g.stroke();
+      if (f === 'coach') { g.fillStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 5; g.beginPath(); g.arc(x, 122, 23, 0, 7); g.fill(); g.stroke(); continue; }
+      g.fillStyle = ink;
+      if (f === 'sleepy') line(x - 12, 123, x + 12, 123, 7);
+      else {
+        g.beginPath(); g.ellipse(x, 122, f === 'lady' ? 10 : 8, f === 'cool' ? 8 : f === 'lady' ? 15 : 12, 0, 0, 7); g.fill();
+        g.fillStyle = '#fff'; g.beginPath(); g.arc(x + 3, 117, f === 'lady' ? 4 : 3, 0, 7); g.fill();
+      }
+      if (f === 'cool') line(x - 13, 115, x + 13, 115, 5);
+      if (f === 'lady') { line(x + s * 9, 112, x + s * 17, 106, 4); g.fillStyle = 'rgba(255,110,110,.45)'; g.beginPath(); g.ellipse(x + s * 16, 144, 11, 7, 0, 0, 7); g.fill(); }
+      if (f === 'glasses') { g.lineWidth = 5; g.beginPath(); g.arc(x, 122, 22, 0, 7); g.stroke(); }
+      const soft = f === 'lady' || f === 'sleepy';
+      line(x - s * 15, soft ? 97 : 102, x + s * 15, soft ? 97 : 94, f === 'strict' ? 11 : soft ? 4 : 7);
     }
-    if (h === 'coach') { g.lineWidth = 5; g.beginPath(); g.moveTo(245, 122); g.lineTo(267, 122); g.stroke(); g.fillStyle = '#f4f4f4'; g.beginPath(); g.ellipse(256, 152, 26, 9, 0, 0, 7); g.fill(); }
+    if (f === 'coach' || f === 'glasses') line(245, 122, 267, 122, 5);
+    if (f === 'coach') { g.fillStyle = '#f4f4f4'; g.beginPath(); g.ellipse(256, 152, 26, 9, 0, 0, 7); g.fill(); }
+    if (f === 'beard') { g.fillStyle = ink; g.beginPath(); g.ellipse(256, 149, 20, 5, 0, 0, 7); g.fill(); }
     g.lineWidth = 5; g.beginPath();
-    if (h === 'bangs' || h === 'flat') { g.moveTo(244, 160); g.lineTo(268, 160); } else g.arc(256, 150, 15, 0.35, 2.8);
+    if (f === 'cool' || f === 'strict' || f === 'sleepy') { g.moveTo(244, 160); g.lineTo(268, 160); } else g.arc(256, 150, 15, 0.35, 2.8);
     g.stroke();
     return c;
   }
   paintJersey(p, rgb) {
     const [c, g] = this.canvas(512, 256), light = rgb[0] * 0.3 + rgb[1] * 0.6 + rgb[2] * 0.1 > 0.5;
-    g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = light ? '#1c3f94' : '#fff';
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = p.gold ? '#5a3300' : light ? '#1c3f94' : '#fff';
     for (const x of [0, 256, 512]) {
-      if (p.team) { g.font = '900 27px "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif'; g.fillText(p.team, x, 88); }
+      if (p.team) { g.font = '900 27px "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif'; g.fillText(p.team, x, p.num ? 88 : 118); }
       g.font = '900 66px Arial,sans-serif'; g.fillText(p.num, x, 137);
     }
-    if (p.hair === 'coach') { g.fillStyle = '#8b2332'; g.beginPath(); g.moveTo(247, 70); g.lineTo(265, 70); g.lineTo(270, 150); g.lineTo(256, 168); g.lineTo(242, 150); g.fill(); }
+    if (p.outfit === 'suit') {
+      g.fillStyle = '#fff'; g.beginPath(); g.moveTo(228, 60); g.lineTo(284, 60); g.lineTo(256, 150); g.fill();
+      g.fillStyle = '#8b2332'; g.beginPath(); g.moveTo(248, 70); g.lineTo(264, 70); g.lineTo(269, 140); g.lineTo(256, 158); g.lineTo(243, 140); g.fill();
+    } else if (p.outfit === 'gakuran') {
+      g.strokeStyle = '#3a3c46'; g.lineWidth = 3; g.beginPath(); g.moveTo(256, 60); g.lineTo(256, 230); g.stroke();
+      g.fillStyle = '#e0b045'; for (const y of [88, 112, 136, 160]) { g.beginPath(); g.arc(256, y, 6, 0, 7); g.fill(); }
+    } else if (p.outfit === 'sailor') {
+      g.strokeStyle = '#1f2f55'; g.lineWidth = 12; g.beginPath(); g.moveTo(214, 62); g.lineTo(256, 112); g.lineTo(298, 62); g.stroke();
+      g.fillStyle = '#d2351f'; for (const s of [-1, 1]) { g.beginPath(); g.moveTo(256, 112); g.lineTo(256 + s * 30, 98); g.lineTo(256 + s * 24, 134); g.fill(); }
+    }
     return c;
   }
-  player(part, p, L) {
-    const S = this.sph, sk = L.skin, h = L.hair, wide = p.hair === 'coach' ? 1.2 : 1, white = [0.9, 0.9, 0.9];
-    const pants = p.hair === 'coach' ? L.rgb.map(v => v * 0.8) : L.rgb;
-    part(S, 0, -0.38, 0, 0.42 * wide, 0.42, 0.37 * wide, L.rgb, { tex: L.tex[1] });
-    part(S, 0, -0.64, 0, 0.42 * wide, 0.22, 0.38 * wide, pants);
+  player(raw, p, L) {
+    const part = p.gold ? (m, x, y, z, a, b, c, col, o) => raw(m, x, y, z, a, b, c, col, { spec: 1, ...o }) : raw;
+    const S = this.sph, sk = L.skin, h = L.hair, k = p.wide ? 1.2 : 1, o = p.outfit, navy = [0.03, 0.05, 0.13], gold = [0.9, 0.5, 0.05];
+    const sleeve = o === 'suit' || o === 'gakuran';
+    const pants = o === 'jersey' ? L.rgb : o === 'suit' || o === 'gakuran' ? L.rgb.map(v => v * 0.8) : navy;
+    const shoe = p.gold ? gold : sleeve ? [0.08, 0.06, 0.06] : [0.9, 0.9, 0.9];
+    part(S, 0, -0.38, 0, 0.42 * k, 0.42, 0.37 * k, L.rgb, { tex: L.tex[1] });
+    if (o === 'sailor') part(S, 0, -0.62, 0, 0.52, 0.17, 0.47, pants); else part(S, 0, -0.64, 0, 0.42 * k, 0.22, 0.38 * k, pants);
     part(S, 0, 0.32, 0.03, 0.54, 0.5, 0.5, sk, { tex: L.tex[0] });
-    part(S, 0, 0.42, -0.07, 0.57, 0.5, 0.53, h);
+    if (p.hair === 'shaved') part(S, 0, 0.385, -0.055, 0.555, 0.5, 0.52, h.map((v, i) => v * 0.7 + sk[i] * 0.3));
+    else part(S, 0, 0.42, -0.07, 0.57, 0.5, 0.53, h);
     for (const s of [-1, 1]) {
       part(S, s * 0.55, 0.28, 0.02, 0.09, 0.12, 0.08, sk);
-      part(S, s * 0.47 * wide, -0.33, 0.08, 0.13, 0.29, 0.14, p.hair === 'coach' ? L.rgb : sk);
-      part(S, s * 0.2, -0.8, 0.08, 0.14, 0.17, 0.15, p.hair === 'coach' ? pants : sk);
-      part(S, s * 0.2, -0.92, 0.17, 0.17, 0.1, 0.26, p.hair === 'coach' ? [0.08, 0.06, 0.06] : white);
+      part(S, s * 0.47 * k, -0.33, 0.08, 0.13, 0.29, 0.14, sleeve ? L.rgb : sk);
+      if (o === 'tshirt' || o === 'sailor') part(S, s * 0.44, -0.22, 0.05, 0.15, 0.17, 0.16, L.rgb);
+      part(S, s * 0.2, -0.8, 0.08, 0.14, 0.17, 0.15, sleeve || o === 'tshirt' ? pants : sk);
+      part(S, s * 0.2, -0.92, 0.17, 0.17, 0.1, 0.26, shoe);
     }
     const tuft = (x, y, z, a, b, c) => part(S, x, y, z, a, b, c, h);
     if (p.hair === 'bangs') {
@@ -350,8 +374,19 @@ class Renderer {
     } else if (p.hair === 'neat') for (const [x, y, a] of [[-0.26, 0.69, 0.17], [-0.02, 0.73, 0.18], [0.24, 0.7, 0.17]]) tuft(x, y, 0.36, a, 0.13, 0.12);
     else if (p.hair === 'spiky') for (const [x, z, l] of [[-0.38, 0, 0.3], [-0.2, 0.2, 0.38], [0, 0.26, 0.42], [0.2, 0.2, 0.38], [0.38, 0, 0.3], [-0.15, -0.15, 0.42], [0.15, -0.15, 0.42]]) tuft(x, 0.86, z, 0.13, l, 0.13);
     else if (p.hair === 'pomp') { tuft(0, 0.84, 0.36, 0.34, 0.18, 0.3); tuft(0, 0.8, 0.1, 0.4, 0.2, 0.4); }
+    else if (p.hair === 'slick') for (const x of [-0.32, -0.16, 0, 0.16, 0.32]) tuft(x, 0.8 - x * x * 1.2, -0.04, 0.1, 0.17, 0.46);
+    else if (p.hair === 'bob') {
+      for (const [x, y] of [[-0.3, 0.62], [-0.1, 0.66], [0.1, 0.66], [0.3, 0.62]]) tuft(x, y, 0.42 - Math.abs(x) * 0.35, 0.13, 0.17, 0.09);
+      for (const s of [-1, 1]) tuft(s * 0.5, 0.16, 0, 0.13, 0.44, 0.3);
+      tuft(0, 0.1, -0.32, 0.46, 0.46, 0.24);
+    } else if (p.hair === 'wavy') {
+      for (const s of [-1, 1]) { tuft(s * 0.53, 0.42, 0.02, 0.19, 0.2, 0.28); tuft(s * 0.6, 0.12, -0.03, 0.2, 0.22, 0.26); tuft(s * 0.52, -0.14, -0.08, 0.2, 0.19, 0.22); tuft(s * 0.24, 0.7, 0.32, 0.24, 0.14, 0.14); }
+      tuft(0, 0.02, -0.38, 0.48, 0.52, 0.22);
+    } else if (p.hair === 'band') {
+      for (const s of [-1, 1]) { tuft(s * 0.5, 0.1, -0.1, 0.14, 0.42, 0.26); tuft(s * 0.22, 0.86, 0.12, 0.2, 0.17, 0.22); }
+      tuft(0, 0.02, -0.34, 0.44, 0.5, 0.2); part(S, 0, 0.57, -0.01, 0.6, 0.08, 0.57, [0.75, 0.6, 0.95]);
+    }
   }
-
   /* ---------- 組場景 ---------- */
   add(m, M, c, o) { this.list.push({ m, M, c, a: 1, glow: 0, spec: 0.12, tex: null, cast: false, ...o }); }
   prize(b) {
