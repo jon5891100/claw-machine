@@ -23,6 +23,7 @@
       <button id="btnSwap" class="chip">換機台 <b id="swapN">1/2</b></button>
       <button id="btnAdmin" class="chip">管理</button>
     </div>
+    <button id="btnDex" class="chip">圖鑑 <b id="dexN">0/0</b></button>
     <div id="views" role="group" aria-label="視角">
       <button data-v="-1">左側</button><button data-v="0" class="on">正面</button><button data-v="1">右側</button>
     </div>
@@ -44,15 +45,22 @@
 
 <dialog id="dlgWin" class="card">
   <canvas id="confetti"></canvas>
-  <p class="eyebrow">夾到了</p>
+  <p class="eyebrow" id="winEye">夾到了</p>
   <div id="winPic" class="pic"></div>
   <h2 id="winName"></h2>
+  <p id="winSub" class="note"></p>
   <button class="primary" data-close>收下</button>
 </dialog>
 
 <dialog id="dlgBag" class="card">
   <h2>戰利品</h2>
   <div id="bagList"></div>
+  <button class="primary" data-close>關閉</button>
+</dialog>
+
+<dialog id="dlgDex" class="card wide">
+  <h2>圖鑑</h2>
+  <div id="dexList"></div>
   <button class="primary" data-close>關閉</button>
 </dialog>
 
